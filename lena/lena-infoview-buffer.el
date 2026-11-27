@@ -344,6 +344,58 @@ goal, and the column."
                     t)
   (set-window-point window (lena-infoview--anchor-position (cdr anchors))))
 
+(defun lena-infoview--first-target ()
+  "Return (BEG . END) of the first target that is not folded, or nil.
+Targets are marked by `lena-target', see `lena-render'."
+  (save-excursion
+    (goto-char (point-min))
+    (let (match found)
+      (while (and (not found)
+                  (setq match (text-property-search-forward 'lena-target t t)))
+        (unless (invisible-p (prop-match-beginning match))
+          (setq found (cons (prop-match-beginning match)
+                            (prop-match-end match)))))
+      found)))
+
+(defun lena-infoview--fits-p (window from to)
+  "Return non-nil if WINDOW can show its text from FROM to TO at once."
+  (<= (cdr (window-text-pixel-size window from to))
+      (window-body-height window t)))
+
+(defun lena-infoview--show-target (window)
+  "Scroll WINDOW as little as needed to show the first target in full.
+If the target does not fit, show its end, the goal of the Iris Proof
+Mode, for example.  Keep point if it stays visible, else move it to the
+target.  This is computed from the text, without waiting for redisplay,
+which would scroll WINDOW to point and might not show the target."
+  (when-let* ((target (lena-infoview--first-target)))
+    (save-excursion
+      (pcase-let* ((`(,beg . ,end) target)
+                   ;; The last start that shows the target's first line.
+                   (latest (progn (goto-char beg)
+                                  (vertical-motion 0 window)
+                                  (point)))
+                   ;; The first start that shows its last line.
+                   (earliest (progn (goto-char end)
+                                    (vertical-motion 0 window)
+                                    (let ((pos (point)))
+                                      (while (and (= (vertical-motion -1 window)
+                                                     -1)
+                                                  (lena-infoview--fits-p
+                                                   window (point) end))
+                                        (setq pos (point)))
+                                      pos)))
+                   (start (if (> earliest latest)
+                              earliest
+                            (min (max (window-start window) earliest)
+                                 latest)))
+                   (point (window-point window)))
+        (set-window-start window start)
+        (unless (and (<= start point)
+                     (lena-infoview--fits-p window start
+                                            (min (1+ point) (point-max))))
+          (set-window-point window (max beg start)))))))
+
 ;;;; Showing results:
 
 (defun lena-infoview--heading-key ()
@@ -474,6 +526,11 @@ is as `lena-infoview--messages'."
             lena-infoview--location location)
       (lena-infoview-hover-reset handle)
       (lena-infoview--render)
+      ;; As lean.nvim and VS Code do, show the goal, unless the user
+      ;; is looking around the infoview.
+      (dolist (window (get-buffer-window-list nil nil t))
+        (unless (eq window (selected-window))
+          (lena-infoview--show-target window)))
       ;; Only now is nothing shown any longer that uses the old
       ;; references.
       (when previous (lena-rpc-owner-release previous))))
