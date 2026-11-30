@@ -91,12 +91,27 @@ Maps nodes to (DOC . ECHO), see `lena-infoview--info-strings'.")
     ("wasDeleted" "The tactic at point deleted this subterm.")
     ("willDelete" "The tactic at point will delete this subterm.")))
 
+(defun lena-infoview--format-markup (markup)
+  "Return MARKUP, Markdown, formatted as Eglot does, and trimmed.
+Leave out the markup that Eglot hides, as the lines around code, since
+point could not move up past them."
+  (with-temp-buffer
+    (insert (lena-eglot-compat-format-markup markup))
+    (let ((pos (point-min)))
+      (while (< pos (point-max))
+        (let ((next (next-single-property-change pos 'invisible nil
+                                                 (point-max))))
+          (if (get-text-property pos 'invisible)
+              (delete-region pos next)
+            (setq pos next)))))
+    (string-trim (buffer-string))))
+
 (defun lena-infoview--docstring (info)
   "Return the documentation in INFO, formatted, or nil.
 Markdown is shown as Eglot shows it, with `markdown-mode' if installed."
   (let ((doc (plist-get info :doc)))
     (when (and (stringp doc) (not (string-blank-p doc)))
-      (string-trim (lena-eglot-compat-format-markup doc)))))
+      (lena-infoview--format-markup doc))))
 
 (defun lena-infoview--without-nodes (string)
   "Return a copy of STRING without the nodes in it."
@@ -625,9 +640,7 @@ continuations are indented further."
 That is Lean's hover, then the expected type, whose subterms can be
 described in turn."
   (let* ((contents (plist-get (lena-infoview--page-hover page) :contents))
-         (hover (and contents
-                     (string-trim
-                      (lena-eglot-compat-format-markup contents))))
+         (hover (and contents (lena-infoview--format-markup contents)))
          (type (plist-get (lena-infoview--page-info page) :type)))
     (when (and hover (not (string-empty-p hover)))
       (lena-infoview--insert-documentation hover)

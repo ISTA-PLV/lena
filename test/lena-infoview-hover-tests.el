@@ -381,6 +381,17 @@ From the goals at Source.lean:2:2.
     ;; An item continues under its text, after the marker.
     (should (get-text-property (match-beginning 0) 'wrap-prefix))))
 
+(ert-deftest lena-infoview-hover-test-format-markup ()
+  "The markup that Eglot hides, as around code, is left out."
+  (cl-letf (((symbol-function 'lena-eglot-compat-format-markup)
+             (lambda (_)
+               (concat (propertize "```lean\n" 'invisible t)
+                       "f : Nat\n"
+                       (propertize "```\n" 'invisible t)
+                       "Some text.\n"))))
+    (should (equal (lena-infoview--format-markup "")
+                   "f : Nat\nSome text."))))
+
 ;;;; Descriptions in Lena buffers:
 
 (defmacro lena-infoview-hover-test-in-source (hover goal &rest body)
