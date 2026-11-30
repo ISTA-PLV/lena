@@ -45,8 +45,25 @@
         (progn
           (evil-local-mode)
           (evil-normal-state)
-          (should (eq (key-binding (kbd "K")) #'lena-infoview-describe)))
-      (kill-buffer))))
+          (should (eq (key-binding (kbd "K")) #'lena-infoview-describe))
+          (should (eq (key-binding (kbd "q")) #'quit-window)))
+      (kill-buffer)))
+  ;; In Lena buffers, K describes what is at point, and J goes into a
+  ;; popup peeked at; otherwise it joins lines, and inserts J.
+  (with-temp-buffer
+    (lena-mode)
+    (evil-local-mode)
+    (evil-normal-state)
+    (should (eq (key-binding (kbd "K")) #'lena-describe-at-point))
+    (should (eq (key-binding (kbd "J")) #'evil-join))
+    (cl-letf (((symbol-function 'lena-infoview--peek-window)
+               #'selected-window))
+      (let ((overriding-terminal-local-map lena-infoview-peek-map))
+        (should (eq (key-binding (kbd "J")) #'lena-infoview-enter-peek))
+        (should (eq (key-binding (kbd "q")) #'lena-infoview-close-peek))
+        (evil-insert-state)
+        (should (eq (key-binding (kbd "J")) #'self-insert-command))
+        (should (eq (key-binding (kbd "q")) #'self-insert-command))))))
 
 (ert-deftest lena-evil-test-shift-width ()
   "`<' and `>' shift by `lena-indent-offset', even from directory variables."

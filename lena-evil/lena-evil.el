@@ -44,6 +44,7 @@
 (require 'lena-infoview)
 
 (declare-function evil-define-key* "evil-core")
+(declare-function evil-normalize-keymaps "evil-core")
 (defvar evil-shift-width)
 
 (defun lena-evil-shift-width ()
@@ -68,8 +69,27 @@ they may change `lena-indent-offset' after `lena-mode-hook' has run."
     "q" #'quit-window
     (kbd "<localleader>v") #'lena-infoview-view-options
     (kbd "<localleader>y") #'lena-infoview-copy-goal)
+  ;; In a popup, q closes it and goes back to where it was asked from.
   (evil-define-key* '(normal motion) lena-infoview-help-mode-map
-    "K" #'lena-infoview-describe))
+    "K" #'lena-infoview-describe
+    "q" #'quit-window)
+  ;; Popups open below the subterm, so J goes down into the one peeked
+  ;; at; elsewhere, J joins lines as usual.
+  (keymap-set lena-infoview-peek-map "J"
+              '(menu-item "" lena-infoview-enter-peek
+                          :filter lena-infoview--peek-key))
+  (with-eval-after-load 'lena
+    (evil-define-key* '(normal motion) lena-mode-map
+      "K" #'lena-describe-at-point))
+  ;; Evil takes the keys of a buffer's modes when it enters a state, so
+  ;; buffers in a state already, as the first Lean buffer in Doom
+  ;; Emacs, would only see these keys once they change state.
+  (dolist (buffer (buffer-list))
+    (with-current-buffer buffer
+      (when (and (bound-and-true-p evil-local-mode)
+                 (derived-mode-p 'lena-mode 'lena-infoview-mode
+                                 'lena-infoview-help-mode))
+        (evil-normalize-keymaps)))))
 
 (provide 'lena-evil)
 
