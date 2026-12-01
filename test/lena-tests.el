@@ -48,6 +48,31 @@
     (uncomment-region (point-min) (point-max))
     (should (equal (buffer-string) "theorem t : True := by\n  trivial\n"))))
 
+;;;; Indentation:
+
+(ert-deftest lena-test-indent-line ()
+  "TAB moves to the end of the indentation, then indents by a level."
+  (pcase-dolist (`(,line ,column . ,results)
+                 '(;; Left by `o' and ESC in Evil: point is on its last space.
+                   ("  " 1 (2 . "  ") (4 . "    ") (6 . "      "))
+                   ("  foo" 0 (2 . "  foo") (4 . "    foo"))
+                   ("  foo" 1 (2 . "  foo") (4 . "    foo"))
+                   ("  foo" 2 (4 . "    foo") (6 . "      foo"))
+                   ("" 0 (2 . "  ") (4 . "    "))
+                   ;; After the indentation, spaces are inserted.
+                   ("  foo" 3 (4 . "  f oo"))))
+    (with-temp-buffer
+      (lena-mode)
+      (insert "theorem t : True := by\n" line)
+      (move-to-column column)
+      (pcase-dolist (`(,result-column . ,result-line) results)
+        (let ((tab-always-indent t))
+          (indent-for-tab-command))
+        (should (equal (cons (current-column)
+                             (buffer-substring (line-beginning-position)
+                                               (line-end-position)))
+                       (cons result-column result-line)))))))
+
 ;;;; Input method:
 
 (ert-deftest lena-test-input-method ()
