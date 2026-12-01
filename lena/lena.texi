@@ -228,8 +228,8 @@ To describe subterms in a popup below them instead of @samp{*Lena Help*}@comma{}
 (setq lena-infoview-help-display-action '(lena-infoview-display-in-popup))
 @end lisp
 
-Point stays on the subterm@comma{} and @samp{C-M-v} scrolls the popup. Moving point away@comma{} @samp{C-g}@comma{}
-or @samp{q} in the infoview closes the popup; describing the subterm again or clicking
+Point stays on the subterm@comma{} and @samp{C-M-v} scrolls the popup. Moving point@comma{} editing@comma{}
+@samp{C-g}@comma{} or @samp{q} in the infoview closes the popup; describing the subterm again or clicking
 enters it@comma{} as @samp{C-u RET} does right away. In a popup@comma{} describing a subterm opens
 another popup on top. @samp{q} closes the top popup; @samp{ESC} in Doom Emacs or
 @code{lena-infoview-close-popups} closes all. In a terminal@comma{} popups get a border of

@@ -348,20 +348,28 @@ From the goals at Source.lean:2:2.
         (let ((evil-local-mode t) (evil-state 'normal))
           (should (eq (key-binding (kbd "q")) #'lena-infoview-close-peek)))))))
 
-(ert-deftest lena-infoview-hover-test-peek-other-buffer ()
-  "A popup is no longer peeked at once its window shows another buffer."
+(ert-deftest lena-infoview-hover-test-peek-at-point ()
+  "A popup is peeked at until point moves, the text changes, or the buffer."
   (with-temp-buffer
     (insert "abc")
-    (let* ((window (selected-window))
-           (peek (list window (copy-marker 1) (copy-marker 3))))
+    (let ((window (selected-window)))
       (set-window-buffer window (current-buffer))
       (set-window-point window 1)
-      (should (lena-infoview--peek-at-point-p peek))
-      (with-temp-buffer
-        (insert "xyz")
-        (set-window-buffer window (current-buffer))
+      (let ((peek (lena-infoview--peek-here)))
+        (should (lena-infoview--peek-at-point-p peek))
+        (set-window-point window 2)
+        (should-not (lena-infoview--peek-at-point-p peek))
         (set-window-point window 1)
-        (should-not (lena-infoview--peek-at-point-p peek))))))
+        (save-excursion
+          (goto-char (point-max))
+          (insert "d"))
+        (should-not (lena-infoview--peek-at-point-p peek)))
+      (let ((peek (lena-infoview--peek-here)))
+        (with-temp-buffer
+          (insert "xyz")
+          (set-window-buffer window (current-buffer))
+          (set-window-point window 1)
+          (should-not (lena-infoview--peek-at-point-p peek)))))))
 
 (ert-deftest lena-infoview-hover-test-source-scroll ()
   "In Lena buffers, \[scroll-other-window] scrolls a popup peeked at."

@@ -108,8 +108,8 @@ To describe subterms in a popup below them instead of =*Lena Help*=, set:
 (setq lena-infoview-help-display-action '(lena-infoview-display-in-popup))
 #+end_src
 
-Point stays on the subterm, and =C-M-v= scrolls the popup. Moving point away, =C-g=,
-or =q= in the infoview closes the popup; describing the subterm again or clicking
+Point stays on the subterm, and =C-M-v= scrolls the popup. Moving point, editing,
+=C-g=, or =q= in the infoview closes the popup; describing the subterm again or clicking
 enters it, as =C-u RET= does right away. In a popup, describing a subterm opens
 another popup on top. =q= closes the top popup; =ESC= in Doom Emacs or
 ~lena-infoview-close-popups~ closes all. In a terminal, popups get a border of

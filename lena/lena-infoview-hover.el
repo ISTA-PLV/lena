@@ -221,8 +221,8 @@ and show the tooltip once Lean answers, if the mouse is still there."
 If nil, the help buffer is shown as other help buffers are, as
 `display-buffer-alist' says.  The value
 `(lena-infoview-display-in-popup)' shows descriptions in popups below
-the subterm, without moving point.  Moving point off the subterm closes
-the popup; describing the subterm again, \\[lena-infoview-enter-peek], or a
+the subterm, without moving point.  Moving point or editing closes the
+popup; describing the subterm again, \\[lena-infoview-enter-peek], or a
 prefix argument enters it, and \\[scroll-other-window] scrolls it.  In a
 popup, `q' closes it, and selecting another window closes all.  Other
 values are actions as for
@@ -236,8 +236,9 @@ so over Doom Emacs' popup rules."
 
 (defvar lena-infoview--peek nil
   "Where a popup about to open belongs if it is not selected, or nil.
-A list (WINDOW BEG END) of the window that asked for it and markers
-around the subterm it describes.  Bound while the popup opens.")
+A list (WINDOW BUFFER POINT TICK) of the window that asked for it, its
+buffer, and point and `buffer-chars-modified-tick' there at the time.
+Bound while the popup opens.")
 
 (defvar-local lena-infoview--help-level 1
   "Level of the current help buffer: 1, or more in stacked popups.")
@@ -258,14 +259,8 @@ In `post-command-hook' once a description was asked for."
   (when (memq this-command lena-infoview--quit-commands)
     (cl-incf lena-infoview--dismissals)))
 
-(defun lena-infoview--drop-peek (peek)
-  "Stop PEEK, as `lena-infoview--peek', from pointing into its buffer."
-  (pcase peek
-    (`(,_ ,beg ,end) (set-marker beg nil) (set-marker end nil))))
-
 (defun lena-infoview--unpeek (frame)
   "Make FRAME, a popup, no longer peeked at, as when it is selected."
-  (lena-infoview--drop-peek (frame-parameter frame 'lena-infoview-peek))
   (set-frame-parameter frame 'lena-infoview-peek nil)
   (redirect-frame-focus frame nil))
 
@@ -282,7 +277,6 @@ See `lena-infoview-help-display-action'."
 (defun lena-infoview--delete-popup (frame)
   "Delete FRAME, a popup, and its help buffer if that is a stacked level."
   (let ((buffer (window-buffer (frame-root-window frame))))
-    (lena-infoview--drop-peek (frame-parameter frame 'lena-infoview-peek))
     (delete-frame frame)
     (when (and (buffer-live-p buffer)
                (> (buffer-local-value 'lena-infoview--help-level buffer) 1))
@@ -347,16 +341,21 @@ as `frame-auto-hide-function' would."
   (remove-hook 'window-selection-change-functions
                #'lena-infoview--return-from-help))
 
+(defun lena-infoview--peek-here ()
+  "Return a peek, as `lena-infoview--peek', from point in this window."
+  (list (selected-window) (current-buffer) (point)
+        (buffer-chars-modified-tick)))
+
 (defun lena-infoview--peek-at-point-p (peek)
   "Return non-nil if PEEK, as `lena-infoview--peek', is still asked for.
-That is while its window is selected and point is on its subterm."
+That is while its window is selected and shows its buffer, with point
+where it was and the text unchanged."
   (pcase peek
-    (`(,window ,beg ,end)
+    (`(,window ,buffer ,pos ,tick)
      (and (eq window (selected-window))
-          (eq (marker-buffer beg) (window-buffer window))
-          ;; Showing other text collapses the markers.
-          (< beg end)
-          (<= beg (window-point window) (1- end))))))
+          (eq buffer (window-buffer window))
+          (= pos (window-point window))
+          (= tick (buffer-chars-modified-tick buffer))))))
 
 (defun lena-infoview--peeked-popup ()
   "Return the popup that the selected window peeks at from point, or nil."
@@ -434,7 +433,8 @@ keys meant for that window.  A click into it still enters it."
 (defun lena-infoview--prune-popups (&rest _)
   "Close the popups that are no longer looked at.
 Keep the selected popup and those it was asked from, and the popups
-peeked at from the selected window while point stays on their subterm;
+peeked at from the selected window while point stays and the text is
+unchanged;
 left for that window, a popup is peeked at again.  \\[keyboard-quit]
 closes the latter too.  Leaving a popup for another
 window, by a command, a click, or one that shows a definition or the
@@ -873,8 +873,7 @@ references of PAGE instead if popups were dismissed since, when
 `lena-infoview--peek', is no longer asked for, as when point moved on."
   (if (not (and (= dismissals lena-infoview--dismissals)
                 (or (not peek) (lena-infoview--peek-at-point-p peek))))
-      (progn (lena-rpc-owner-release (lena-infoview--page-owner page))
-             (lena-infoview--drop-peek peek))
+      (lena-rpc-owner-release (lena-infoview--page-owner page))
     (let ((lena-infoview--peek peek))
       (push page lena-infoview--pages)
       (lena-infoview--show-page page t target)
@@ -886,19 +885,15 @@ references of PAGE instead if popups were dismissed since, when
          (owner (lena-rpc-make-owner))
          (origin (selected-window))
          (target (lena-infoview--target-buffer))
-         (peek (and (not select)
-                    (lena-infoview--popups-p)
-                    (list origin
-                          (copy-marker (lena-render-node-beg node))
-                          (copy-marker (lena-render-node-end node)))))
+         (peek (and (not select) (lena-infoview--popups-p)
+                    (lena-infoview--peek-here)))
          (dismissals lena-infoview--dismissals))
     (add-hook 'post-command-hook #'lena-infoview--note-dismissal)
     (lena-rpc-info-to-interactive
      handle (lena-render-node-info node)
      (lambda (info)
        (if (not info)
-           (progn (lena-rpc-owner-release owner)
-                  (lena-infoview--drop-peek peek))
+           (lena-rpc-owner-release owner)
          (lena-infoview--show-description
           (lena-infoview--page-create
            :handle handle :info info :owner owner
@@ -926,11 +921,6 @@ references of PAGE instead if popups were dismissed since, when
    :error-fn (lambda (_) (funcall success nil))
    :timeout-fn (lambda () (funcall success nil))))
 
-(defun lena-infoview--range-markers (range)
-  "Return markers (BEG END) around RANGE, an LSP range in this buffer."
-  (pcase-let ((`(,beg . ,end) (eglot-range-region range)))
-    (list (copy-marker beg) (copy-marker end))))
-
 (defun lena-describe-at-point (&optional select)
   "Describe what is at point in a Lena buffer.
 Show Lean's hover, the signature and documentation of the name or the
@@ -945,12 +935,12 @@ Without Lean, show the documentation buffer of ElDoc instead."
     (lena-infoview--enter-popup (lena-infoview--peeked-popup)))
    (t
     (let* ((buffer (current-buffer))
-           (pos (point))
            (origin (selected-window))
-           (handle (lena-rpc-open pos))
+           (handle (lena-rpc-open (point)))
            (owner (lena-rpc-make-owner))
            (target (lena-infoview--target-buffer))
-           (peek (and (not select) (lena-infoview--popups-p)))
+           (peek (and (not select) (lena-infoview--popups-p)
+                      (lena-infoview--peek-here)))
            (dismissals lena-infoview--dismissals)
            (hover 'pending)
            (goal 'pending))
@@ -962,26 +952,15 @@ Without Lean, show the documentation buffer of ElDoc instead."
               ;; Both answers are in, but the buffer is gone.
               ((not (buffer-live-p buffer))
                (lena-rpc-owner-release owner))
+              ((not (or hover goal))
+               (lena-rpc-owner-release owner)
+               (message "Lean has nothing to say about this"))
               (t
-               (let ((peek
-                      (and peek
-                           (with-current-buffer buffer
-                             (cons origin
-                                   (if-let* ((range
-                                              (or (plist-get hover :range)
-                                                  (plist-get goal :range))))
-                                       (lena-infoview--range-markers range)
-                                     (list (copy-marker pos)
-                                           (copy-marker (1+ pos)))))))))
-                 (if (not (or hover goal))
-                     (progn (lena-rpc-owner-release owner)
-                            (lena-infoview--drop-peek peek)
-                            (message "Lean has nothing to say about this"))
-                   (lena-infoview--show-description
-                    (lena-infoview--page-create
-                     :handle handle :info goal :owner owner
-                     :hover (or hover '(:contents "")))
-                    peek dismissals origin target)))))))
+               (lena-infoview--show-description
+                (lena-infoview--page-create
+                 :handle handle :info goal :owner owner
+                 :hover (or hover '(:contents "")))
+                peek dismissals origin target)))))
         (lena-infoview--hover (lambda (result) (setq hover result) (finish)))
         (lena-rpc-get-interactive-term-goal
          handle (lambda (result) (setq goal result) (finish))
