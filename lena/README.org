@@ -69,8 +69,8 @@ For example, =\a= gives =α=, =\to= gives =→=, and =\\= a backslash.
 
 The infoview follows point and shows the goals, the expected type and Lean's
 messages on the current line. While Lean builds the imports, it shows Lake's
-output. When it updates, it keeps its place, but scrolls as little as needed to
-show the target of the first goal; it does not scroll while you are in it.
+output. When it updates, it shows the target of the first goal, with as much as
+fits above it, and puts point there; it does not scroll while you are in it.
 
 | Key                     | Command                      | Effect                                                                       |
 |-------------------------+------------------------------+------------------------------------------------------------------------------|

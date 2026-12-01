@@ -363,38 +363,28 @@ Targets are marked by `lena-target', see `lena-render'."
       (window-body-height window t)))
 
 (defun lena-infoview--show-target (window)
-  "Scroll WINDOW as little as needed to show the first target in full.
-If the target does not fit, show its end, the goal of the Iris Proof
-Mode, for example.  Keep point if it stays visible, else move it to the
-target.  This is computed from the text, without waiting for redisplay,
-which would scroll WINDOW to point and might not show the target."
+  "Show the first target in WINDOW, with point on it, as lean.nvim does.
+Start WINDOW at the top if everything up to the end of the target fits,
+else so that the last line of the target is the last of WINDOW: its end
+is the goal of the Iris Proof Mode, for example.  Put point at the start
+of the target, or of WINDOW if the target does not fit.  So the view
+depends on the goals only, not on where WINDOW was before.  It is
+computed from the text, without waiting for redisplay, which would
+scroll WINDOW to point as the user's scroll settings say."
   (when-let* ((target (lena-infoview--first-target)))
-    (save-excursion
-      (pcase-let* ((`(,beg . ,end) target)
-                   ;; The last start that shows the target's first line.
-                   (latest (progn (goto-char beg)
-                                  (vertical-motion 0 window)
-                                  (point)))
-                   ;; The first start that shows its last line.
-                   (earliest (progn (goto-char end)
-                                    (vertical-motion 0 window)
-                                    (let ((pos (point)))
-                                      (while (and (= (vertical-motion -1 window)
-                                                     -1)
-                                                  (lena-infoview--fits-p
-                                                   window (point) end))
-                                        (setq pos (point)))
-                                      pos)))
-                   (start (if (> earliest latest)
-                              earliest
-                            (min (max (window-start window) earliest)
-                                 latest)))
-                   (point (window-point window)))
-        (set-window-start window start)
-        (unless (and (<= start point)
-                     (lena-infoview--fits-p window start
-                                            (min (1+ point) (point-max))))
-          (set-window-point window (max beg start)))))))
+    (pcase-let* ((`(,beg . ,end) target)
+                 ;; The first start that shows the target's last line.
+                 (start (save-excursion
+                          (goto-char end)
+                          (vertical-motion 0 window)
+                          (let ((pos (point)))
+                            (while (and (= (vertical-motion -1 window) -1)
+                                        (lena-infoview--fits-p
+                                         window (point) end))
+                              (setq pos (point)))
+                            pos))))
+      (set-window-start window start)
+      (set-window-point window (max beg start)))))
 
 ;;;; Showing results:
 
@@ -526,8 +516,7 @@ is as `lena-infoview--messages'."
             lena-infoview--location location)
       (lena-infoview-hover-reset handle)
       (lena-infoview--render)
-      ;; As lean.nvim and VS Code do, show the goal, unless the user
-      ;; is looking around the infoview.
+      ;; Show the goal, unless the user is looking around the infoview.
       (dolist (window (get-buffer-window-list nil nil t))
         (unless (eq window (selected-window))
           (lena-infoview--show-target window)))

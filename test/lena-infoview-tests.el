@@ -344,35 +344,36 @@ is current."
   (save-excursion (lena-test-goto string) (point)))
 
 (ert-deftest lena-infoview-test-show-target ()
-  "An update scrolls as little as needed to show the first target."
+  "An update shows the first target at the bottom, with point on it."
   (lena-infoview-test-with-short-window 8
     (lena-infoview-test-update)
     ;; The last line of the target is the last of the window.
     (should (equal (lena-infoview-test-line-at (window-start window))
                    "l : Loc"))
-    ;; Point, at the top, scrolled away, so it goes to the target.
     (should (= (window-point window) (car (lena-infoview--first-target))))))
 
-(ert-deftest lena-infoview-test-show-target-keeps-point ()
-  "Point stays where it was if it is still visible."
-  (lena-infoview-test-with-short-window 8
-    (set-window-point window (lena-infoview-test-pos "R : IProp"))
-    (lena-infoview-test-update)
-    (should (equal (lena-infoview-test-line-at (window-start window))
-                   "l : Loc"))
-    (should (equal (lena-infoview-test-line-at (window-point window))
-                   "R : IProp GF"))))
-
-(ert-deftest lena-infoview-test-show-target-visible ()
-  "An update does not scroll if the first target is visible."
-  (lena-infoview-test-with-short-window 8
+(ert-deftest lena-infoview-test-show-target-top ()
+  "An update shows the top if the first target fits below it."
+  (lena-infoview-test-with-short-window 20
     (set-window-start window (lena-infoview-test-pos "R : IProp"))
-    (set-window-point window (lena-infoview-test-pos "E : CoPset"))
     (lena-infoview-test-update)
-    (should (equal (lena-infoview-test-line-at (window-start window))
-                   "R : IProp GF"))
-    (should (equal (lena-infoview-test-line-at (window-point window))
-                   "E : CoPset"))))
+    (should (= (window-start window) (point-min)))
+    (should (= (window-point window) (car (lena-infoview--first-target))))))
+
+(ert-deftest lena-infoview-test-show-target-same-view ()
+  "The view after an update does not depend on the view before."
+  (lena-infoview-test-with-short-window 8
+    (dolist (before (list (point-min)
+                          (lena-infoview-test-pos "R : IProp")
+                          (lena-infoview-test-pos "∗HR : R")
+                          (lena-infoview-test-pos "goal 3")))
+      (set-window-start window before)
+      (set-window-point window before)
+      (lena-infoview-test-update)
+      (should (equal (lena-infoview-test-line-at (window-start window))
+                     "l : Loc"))
+      (should (= (window-point window)
+                 (car (lena-infoview--first-target)))))))
 
 (ert-deftest lena-infoview-test-show-target-end ()
   "A target higher than the window is shown at its end."
@@ -380,15 +381,6 @@ is current."
     (lena-infoview-test-update)
     (should (equal (lena-infoview-test-line-at (window-start window))
                    "∗Hpt : l ↦ some hl_val(#false)"))
-    (should (= (window-point window) (window-start window)))))
-
-(ert-deftest lena-infoview-test-show-target-above ()
-  "A target above the window is scrolled to from below."
-  (lena-infoview-test-with-short-window 8
-    (set-window-start window (lena-infoview-test-pos "goal 3"))
-    (set-window-point window (lena-infoview-test-pos "goal 3"))
-    (lena-infoview-test-update)
-    (should (= (window-start window) (car (lena-infoview--first-target))))
     (should (= (window-point window) (window-start window)))))
 
 (ert-deftest lena-infoview-test-show-target-selected ()
