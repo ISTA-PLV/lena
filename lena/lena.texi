@@ -137,7 +137,7 @@ Highlights of changed terms for each proof step in infoview
 @node In Lean Buffer
 @section In Lean Buffer
 
-@multitable {aaaaaaaaaaa} {aaaaaaaaaaaaaaaaaaaaaaaaa} {aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa}
+@multitable {aaaaaaaaaaa} {aaaaaaaaaaaaaaaaaaaaaaaaa} {aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa}
 @headitem Key
 @tab Command
 @tab Effect
@@ -154,8 +154,8 @@ Highlights of changed terms for each proof step in infoview
 @tab @code{project-compile}
 @tab Build the project; suggests @samp{lake build}
 @item @samp{C-h .}
-@tab @code{eldoc-doc-buffer}
-@tab Show goals and expected type@comma{} when there's no infoview
+@tab @code{lena-describe-at-point}
+@tab Describe the name or tactic at point@comma{} and its expected type
 @item @samp{C-\}
 @tab @code{toggle-input-method}
 @tab Turn the @code{Lena} input method off and on
@@ -166,6 +166,10 @@ Highlights of changed terms for each proof step in infoview
 @tab @code{imenu}
 @tab Jump to a definition in the buffer
 @end multitable
+
+@code{lena-describe-at-point} shows Lean's hover and the expected type at point@comma{} whose
+subterms can be described in turn. Without the infoview@comma{} @samp{M-x eldoc-doc-buffer}
+shows the goals.
 
 The @code{Lena} input method is on in Lean buffers@comma{} shown as @samp{∃∀} in the mode line:
 For example@comma{} @samp{\a} gives @samp{α}@comma{} @samp{\to} gives @samp{→}@comma{} and @samp{\\} a backslash.
@@ -215,8 +219,21 @@ On a subterm of a goal:
 @tab Go to its definition / come back
 @end multitable
 
-With point on a subterm@comma{} ElDoc shows its explicit form and type (in a popup with
-@uref{https://github.com/casouri/eldoc-box, eldoc-box}). With @code{tooltip-mode}@comma{} hovering it with the mouse shows them in a tooltip.
+With point on a subterm@comma{} ElDoc shows its explicit form and type in the echo area.
+With @code{tooltip-mode}@comma{} hovering it with the mouse shows them in a tooltip.
+
+To describe subterms in a popup below them instead of @samp{*Lena Help*}@comma{} set:
+
+@lisp
+(setq lena-infoview-help-display-action '(lena-infoview-display-in-popup))
+@end lisp
+
+Point stays on the subterm@comma{} and @samp{C-M-v} scrolls the popup. Moving point@comma{} editing@comma{}
+@samp{C-g}@comma{} or @samp{q} in the infoview closes the popup; describing the subterm again or clicking
+enters it@comma{} as @samp{C-u RET} does right away. In a popup@comma{} describing a subterm opens
+another popup on top. @samp{q} closes the top popup; @samp{ESC} in Doom Emacs or
+@code{lena-infoview-close-popups} closes all. In a terminal@comma{} popups get a border of
+characters@comma{} drawn as lines after @samp{M-x standard-display-unicode-special-glyphs}.
 
 @node Signs in the Margin
 @section Signs in the Margin
@@ -259,14 +276,17 @@ binds these keys in the infoview's normal state:
 @tab Refresh
 @item @samp{K}
 @tab Describe the subterm
+@item @samp{J}
+@tab Enter its popup
 @item @samp{<localleader> v}
 @tab View options
 @item @samp{<localleader> y}
 @tab Copy the goal
 @end multitable
 
-In @samp{*Lena Help*}@comma{} @samp{C-o} and @samp{C-i} go back and forth. In Doom Emacs@comma{} @samp{K}@comma{} @samp{gd} and
-@samp{C-o} describe@comma{} go to a definition@comma{} and come back.
+@samp{K} and @samp{J} also work in Lean buffers@comma{} and @samp{q} closes a popup. In @samp{*Lena Help*} in
+a window@comma{} @samp{C-o} and @samp{C-i} go back and forth. In Doom Emacs@comma{} @samp{K}@comma{} @samp{gd} and @samp{C-o}
+describe@comma{} go to a definition@comma{} and come back.
 
 @node Install
 @chapter Install
@@ -381,9 +401,11 @@ Set it up in @samp{~/.doom.d/config.el}@comma{} with its keys under the local le
       :desc "Copy goal"          "y" #'lena-infoview-copy-goal)
 
 ;; The infoview places itself@comma{} in a side window by default; see
-;; `lena-infoview-display-action'.  The help buffer is a popup.
+;; `lena-infoview-display-action'.  Descriptions open in a popup.
 (set-popup-rule! "^\\*Lena Infoview\\*" :ignore t)
-(set-popup-rule! "^\\*Lena Help\\*" :slot 2 :vslot -8 :size 0.42 :select t)
+(setq lena-infoview-help-display-action '(lena-infoview-display-in-popup))
+;; Or in Doom's popup window at the bottom:
+;; (set-popup-rule! "^\\*Lena Help\\*" :slot 2 :vslot -8 :size 0.42 :select t)
 
 ;; With Evil:
 (after! (evil lena-infoview-buffer)
@@ -392,8 +414,8 @@ Set it up in @samp{~/.doom.d/config.el}@comma{} with its keys under the local le
 
 In the infoview's normal state@comma{} @samp{]g} and @samp{[g} go to the next and previous goal@comma{}
 @samp{]h} and @samp{[h} to headings@comma{} @samp{gr} refreshes@comma{} and on a subterm @samp{K} or @samp{RET} describes it@comma{}
-@samp{gd} goes to its definition and @samp{C-o} comes back. The descriptions open in
-@samp{*Lena Help*}@comma{} where @samp{C-o} and @samp{C-i} go back and forth and @samp{q} closes.
+@samp{gd} goes to its definition and @samp{C-o} comes back. Descriptions open in a popup
+below the subterm: @samp{J} enters it@comma{} @samp{q} closes it@comma{} and @samp{ESC} closes all.
 
 @node Configuration
 @section Configuration

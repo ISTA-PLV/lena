@@ -111,6 +111,38 @@
                                      (lena-infoview-hover-live-help)))))
       (kill-buffer lena-infoview-help-buffer-name))))
 
+(ert-deftest lena-infoview-hover-live-describe-source ()
+  "In a Lena buffer, the hover and the expected type are described."
+  (with-current-buffer (lena-infoview-live-open)
+    (unwind-protect
+        (progn
+          (lena-test-goto "b)")
+          (lena-describe-at-point)
+          (should (lena-rpc-live-wait
+                   (lambda ()
+                     (and (get-buffer lena-infoview-help-buffer-name)
+                          (string-search "Expected type"
+                                         (lena-infoview-hover-live-help))))
+                   10))
+          (let ((help (lena-infoview-hover-live-help)))
+            (should (string-search "b : Nat" help))
+            (should (string-search "Expected type\nNat\n" help)))
+          (with-current-buffer lena-infoview-help-buffer-name
+            ;; The expected type is described in turn.
+            (lena-test-goto "Expected type")
+            (forward-line)
+            (let ((before (lena-infoview-hover-live-help)))
+              (lena-infoview-describe)
+              (should (lena-rpc-live-wait
+                       (lambda () (not (equal (lena-infoview-hover-live-help)
+                                              before)))
+                       10)))
+            (should (string-prefix-p "Nat : Type\n"
+                                     (lena-infoview-hover-live-help)))
+            (should (string-search "natural numbers"
+                                   (lena-infoview-hover-live-help)))))
+      (kill-buffer lena-infoview-help-buffer-name))))
+
 (ert-deftest lena-infoview-hover-live-describe-released ()
   "A subterm whose reference was released is reported as gone."
   (with-current-buffer (lena-infoview-live-open)

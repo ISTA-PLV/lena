@@ -118,15 +118,19 @@ File: lena.info,  Node: In Lean Buffer,  Next: In the Infoview,  Up: Usage
 ==================
 
 Key           Command                     Effect
----------------------------------------------------------------------------------------------------
+--------------------------------------------------------------------------------------------------------
 ‘C-c C-e’     ‘eglot’                     Start Eglot, the LSP client
 ‘C-c C-r’     ‘lena-eglot-restart-file’   Reprocess the file, building out-of-date imports first
 ‘C-c C-i’     ‘lena-infoview’             Toggle the infoview (needs Lean 4.30 or later)
 ‘C-c C-c’     ‘project-compile’           Build the project; suggests ‘lake build’
-‘C-h .’       ‘eldoc-doc-buffer’          Show goals and expected type, when there's no infoview
+‘C-h .’       ‘lena-describe-at-point’    Describe the name or tactic at point, and its expected type
 ‘C-\’         ‘toggle-input-method’       Turn the ‘Lena’ input method off and on
 ‘C-u C-x =’   ‘describe-char’             Describe the character at point, and how to type it
 ‘M-g i’       ‘imenu’                     Jump to a definition in the buffer
+
+   ‘lena-describe-at-point’ shows Lean's hover and the expected type at
+point, whose subterms can be described in turn.  Without the infoview,
+‘M-x eldoc-doc-buffer’ shows the goals.
 
    The ‘Lena’ input method is on in Lean buffers, shown as ‘∃∀’ in the
 mode line: For example, ‘\a’ gives ‘α’, ‘\to’ gives ‘→’, and ‘\\’ a
@@ -158,9 +162,23 @@ Key                         Command                    Effect
 ‘RET’, ‘mouse-1’, ‘C-h .’   ‘lena-infoview-describe’   Describe it in ‘*Lena Help*’: explicit form, type, docs
 ‘M-.’ / ‘M-,’               ‘xref-find-definitions’    Go to its definition / come back
 
-   With point on a subterm, ElDoc shows its explicit form and type (in a
-popup with eldoc-box (https://github.com/casouri/eldoc-box)).  With
-‘tooltip-mode’, hovering it with the mouse shows them in a tooltip.
+   With point on a subterm, ElDoc shows its explicit form and type in
+the echo area.  With ‘tooltip-mode’, hovering it with the mouse shows
+them in a tooltip.
+
+   To describe subterms in a popup below them instead of ‘*Lena Help*’,
+set:
+
+     (setq lena-infoview-help-display-action '(lena-infoview-display-in-popup))
+
+   Point stays on the subterm, and ‘C-M-v’ scrolls the popup.  Moving
+point, editing, ‘C-g’, or ‘q’ in the infoview closes the popup;
+describing the subterm again or clicking enters it, as ‘C-u RET’ does
+right away.  In a popup, describing a subterm opens another popup on
+top.  ‘q’ closes the top popup; ‘ESC’ in Doom Emacs or
+‘lena-infoview-close-popups’ closes all.  In a terminal, popups get a
+border of characters, drawn as lines after ‘M-x
+standard-display-unicode-special-glyphs’.
 
 
 File: lena.info,  Node: Signs in the Margin,  Next: With Evil,  Prev: In the Infoview,  Up: Usage
@@ -196,11 +214,13 @@ Key                 Effect
 ‘]h’ / ‘[h’         Next / previous heading
 ‘gr’                Refresh
 ‘K’                 Describe the subterm
+‘J’                 Enter its popup
 ‘<localleader> v’   View options
 ‘<localleader> y’   Copy the goal
 
-   In ‘*Lena Help*’, ‘C-o’ and ‘C-i’ go back and forth.  In Doom Emacs,
-‘K’, ‘gd’ and ‘C-o’ describe, go to a definition, and come back.
+   ‘K’ and ‘J’ also work in Lean buffers, and ‘q’ closes a popup.  In
+‘*Lena Help*’ in a window, ‘C-o’ and ‘C-i’ go back and forth.  In Doom
+Emacs, ‘K’, ‘gd’ and ‘C-o’ describe, go to a definition, and come back.
 
 
 File: lena.info,  Node: Install,  Next: Contribute,  Prev: Usage,  Up: Top
@@ -324,9 +344,11 @@ leader ‘SPC m’, then run ‘doom sync’ and restart Emacs:
            :desc "Copy goal"          "y" #'lena-infoview-copy-goal)
 
      ;; The infoview places itself, in a side window by default; see
-     ;; `lena-infoview-display-action'.  The help buffer is a popup.
+     ;; `lena-infoview-display-action'.  Descriptions open in a popup.
      (set-popup-rule! "^\\*Lena Infoview\\*" :ignore t)
-     (set-popup-rule! "^\\*Lena Help\\*" :slot 2 :vslot -8 :size 0.42 :select t)
+     (setq lena-infoview-help-display-action '(lena-infoview-display-in-popup))
+     ;; Or in Doom's popup window at the bottom:
+     ;; (set-popup-rule! "^\\*Lena Help\\*" :slot 2 :vslot -8 :size 0.42 :select t)
 
      ;; With Evil:
      (after! (evil lena-infoview-buffer)
@@ -335,8 +357,8 @@ leader ‘SPC m’, then run ‘doom sync’ and restart Emacs:
    In the infoview's normal state, ‘]g’ and ‘[g’ go to the next and
 previous goal, ‘]h’ and ‘[h’ to headings, ‘gr’ refreshes, and on a
 subterm ‘K’ or ‘RET’ describes it, ‘gd’ goes to its definition and ‘C-o’
-comes back.  The descriptions open in ‘*Lena Help*’, where ‘C-o’ and
-‘C-i’ go back and forth and ‘q’ closes.
+comes back.  Descriptions open in a popup below the subterm: ‘J’ enters
+it, ‘q’ closes it, and ‘ESC’ closes all.
 
 
 File: lena.info,  Node: Configuration,  Prev: Install for Doom Emacs,  Up: Install
@@ -478,20 +500,20 @@ Node: Table of Contents1438
 Node: Features1828
 Node: Usage2819
 Node: In Lean Buffer2999
-Node: In the Infoview4213
-Node: Signs in the Margin6026
-Node: With Evil6781
-Node: Install7514
-Node: Install from Source7799
-Node: Manual7993
-Node: Installation via package-vc8912
-Node: Install for Doom Emacs9814
-Node: Configuration12228
-Node: Flymake and Margin12787
-Node: Contribute13928
-Node: Reporting Problems14386
-Node: Credits15002
-Node: License and Maintenance16021
+Node: In the Infoview4415
+Node: Signs in the Margin6862
+Node: With Evil7617
+Node: Install8478
+Node: Install from Source8763
+Node: Manual8957
+Node: Installation via package-vc9876
+Node: Install for Doom Emacs10778
+Node: Configuration13326
+Node: Flymake and Margin13885
+Node: Contribute15026
+Node: Reporting Problems15484
+Node: Credits16100
+Node: License and Maintenance17119
 
 End Tag Table
 
