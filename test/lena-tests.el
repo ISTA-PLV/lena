@@ -59,6 +59,10 @@
                    ("  foo" 1 (2 . "  foo") (4 . "    foo"))
                    ("  foo" 2 (4 . "    foo") (6 . "      foo"))
                    ("" 0 (2 . "  ") (4 . "    "))
+                   ;; An indentation that is not a multiple is indented.
+                   ("   foo" 1 (4 . "    foo") (6 . "      foo"))
+                   ("   foo" 3 (4 . "    foo") (6 . "      foo"))
+                   ("   " 0 (4 . "    ") (6 . "      "))
                    ;; After the indentation, spaces are inserted.
                    ("  foo" 3 (4 . "  f oo"))))
     (with-temp-buffer
