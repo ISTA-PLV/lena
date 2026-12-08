@@ -11,10 +11,10 @@ Lena. To help us reproduce the issue, state which versions of Emacs and of Lean
 
 ** Recording Debug Information
 
-When something looks wrong, =M-x lena-snapshot= records the state of Lena, Eglot
-and Lean under ~lena-snapshot-directory~; call it before restarting anything.
-It records Eglot's events log (limited to 2 MB). If you are a Doom Emacs user,
-you may have to turn it back on:
+When something looks wrong, =M-x lena-snapshot= records the state of Lena,
+Eglot, and Lean under ~lena-snapshot-directory~; call it before restarting
+anything. It records Eglot's events log (limited to 2 MB). If you are a Doom
+Emacs user, you may have to turn it back on:
 
 #+begin_src emacs-lisp
 (with-eval-after-load 'eglot  ; in Doom: (after! eglot ...)
@@ -28,15 +28,17 @@ before sharing it.
 
 If you want to contribute code to Lena, the best place to start is the
 [[https://github.com/ISTA-PLV/lena/issues][issue tracker]]. We are happy to receive PRs for open issues, especially those
-marked as `good first issue` or `help wanted`. As a first step, we appreciate
-if you'd let us know upfront if you want to tackle an open issue.
+marked as =good first issue= or =help wanted=. In order to avoid duplicate
+effort, we appreciate if you'd let us know upfront if you want to tackle an
+open issue.
 
 If you have an idea for a feature, it's best to first open an issue, and discuss
-with us, how one could support it in Lena.
+with us how to support it in Lena.
 
 ** Tests and Checks
 
-Before opening a PR, you can run the tests locally in the root of the repository:
+Before opening a PR, you can run the unit tests locally in the root of the
+repository:
 
 - =emacs -Q --batch -l build.el test= runs the unit tests.
 - =emacs -Q --batch -l build.el test-live= runs them together with the tests
@@ -58,8 +60,7 @@ contribute code or features that you have seen somewhere else, indicate
 accordingly in all files and the PR description.
 
 *** Using AI
-Much of the code of Lena adds was written with an AI assistant, but reviewed,
-tested and revised by Lena's (human) maintainers. Contributions written with
-such tools are welcome on the same terms: Submit only what you understand and
-have tested. In your PR, state the *Agent Name*, i.e., the name of the product
-or framework, and the *Model Version*.
+Much of the code of Lena was written with an AI assistant, but reviewed, tested
+and revised by Lena's (human) maintainers. Contributions written with such tools
+are welcome on the same terms: Submit only what you understand and have tested.
+In your PR, state the *Agent Name* (e.g., /Claude/) and the *Model Version*.
