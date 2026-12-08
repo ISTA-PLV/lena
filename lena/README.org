@@ -294,9 +294,9 @@ please open a feature request as an issue on GitHub. For more details, see
 :END:
 
 When something looks wrong, =M-x lena-snapshot= records the state of Lena, Eglot
-and Lean under ~lena-snapshot-directory~; call it before restarting anything. Its
-most useful part is Eglot's events log, which Eglot limits to 2 MB and Doom
-Emacs turns off:
+and Lean under ~lena-snapshot-directory~; call it before restarting anything.
+It records Eglot's events log (limited to 2 MB). If you are a Doom Emacs user,
+you may have to turn it back on:
 
 #+begin_src emacs-lisp
 (with-eval-after-load 'eglot  ; in Doom: (after! eglot ...)
