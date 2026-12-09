@@ -362,6 +362,35 @@ Targets are marked by `lena-target', see `lena-render'."
   (<= (cdr (window-text-pixel-size window from to))
       (window-body-height window t)))
 
+;; Measuring text is slow, and a start that fits is searched after every
+;; update, so the search must not measure once per line of the window:
+;; with a context as tall as the window that made every update several
+;; times as slow as rendering it.
+(defun lena-infoview--target-start (window end)
+  "Return the first start of WINDOW that shows the screen line of END last.
+That is the start of the earliest screen line from which the text up to
+END fits into WINDOW, or the start of the screen line of END if not even
+that line fits."
+  (save-excursion
+    (goto-char end)
+    (vertical-motion 0 window)
+    (let ((last (point))
+          (lines (max 1 (/ (window-body-height window t)
+                           (max 1 (with-current-buffer (window-buffer window)
+                                    (default-line-height)))))))
+      ;; Guess from the height of a default line, then correct the guess.
+      (vertical-motion (- 1 lines) window)
+      ;; Too far up, if lines are taller than the default: come down.
+      (while (and (< (point) last)
+                  (not (lena-infoview--fits-p window (point) end)))
+        (vertical-motion 1 window))
+      ;; Not far enough, if lines are shorter: go up.
+      (let ((pos (point)))
+        (while (and (= (vertical-motion -1 window) -1)
+                    (lena-infoview--fits-p window (point) end))
+          (setq pos (point)))
+        pos))))
+
 (defun lena-infoview--show-target (window)
   "Show the first target in WINDOW, with point on it, as lean.nvim does.
 Start WINDOW at the top if everything up to the end of the target fits,
@@ -373,16 +402,7 @@ computed from the text, without waiting for redisplay, which would
 scroll WINDOW to point as the user's scroll settings say."
   (when-let* ((target (lena-infoview--first-target)))
     (pcase-let* ((`(,beg . ,end) target)
-                 ;; The first start that shows the target's last line.
-                 (start (save-excursion
-                          (goto-char end)
-                          (vertical-motion 0 window)
-                          (let ((pos (point)))
-                            (while (and (= (vertical-motion -1 window) -1)
-                                        (lena-infoview--fits-p
-                                         window (point) end))
-                              (setq pos (point)))
-                            pos))))
+                 (start (lena-infoview--target-start window end)))
       (set-window-start window start)
       (set-window-point window (max beg start)))))
 

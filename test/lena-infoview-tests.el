@@ -383,6 +383,48 @@ is current."
                    "∗Hpt : l ↦ some hl_val(#false)"))
     (should (= (window-point window) (window-start window)))))
 
+;; The search of `lena-infoview--target-start' measures as little text as
+;; it can.  This is the plain search it must agree with: up from the
+;; target, line by line, measuring all the text down to the target.
+(defun lena-infoview-test-target-start-by-line (window end)
+  "Return the start for WINDOW that shows END last, searched line by line."
+  (save-excursion
+    (goto-char end)
+    (vertical-motion 0 window)
+    (let ((pos (point)))
+      (while (and (= (vertical-motion -1 window) -1)
+                  (lena-infoview--fits-p window (point) end))
+        (setq pos (point)))
+      pos)))
+
+(ert-deftest lena-infoview-test-target-start ()
+  "The start that shows a target is the same as a line-by-line search finds.
+Also with wrapped lines, and with lines taller and shorter than the
+default, for which a guess from the height of the window is wrong; those
+heights only take effect when the tests run on a graphical display."
+  (dolist (lines '(1 2 3 5 8 13 20))
+    (lena-infoview-test-with-short-window lines
+      (dolist (heights '(nil 2.0 0.5))
+        (dolist (truncate '(nil t))
+          (setq truncate-lines truncate)
+          (let ((inhibit-read-only t))
+            (remove-overlays)
+            (when heights
+              ;; Every third line in another height.
+              (save-excursion
+                (goto-char (point-min))
+                (while (not (eobp))
+                  (overlay-put (make-overlay (line-beginning-position)
+                                             (line-end-position))
+                               'face (list :height heights))
+                  (forward-line 3)))))
+          (dolist (end (list (point-min)
+                             (cdr (lena-infoview--first-target))
+                             (lena-infoview-test-pos "goal 3")
+                             (point-max)))
+            (should (= (lena-infoview--target-start window end)
+                       (lena-infoview-test-target-start-by-line window end)))))))))
+
 (ert-deftest lena-infoview-test-show-target-selected ()
   "An update does not scroll the infoview while its window is selected."
   (lena-infoview-test-with-short-window 8
