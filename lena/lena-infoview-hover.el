@@ -28,6 +28,13 @@
 ;;   and Help's history commands lead back.  In Doom Emacs, `K' does the
 ;;   same.  Closing the help window returns to the infoview.
 ;;
+;; - With `lena-infoview-help-display-action', descriptions open in
+;;   popups below the subterm instead, child frames that open without
+;;   moving point; a description in a popup opens a further popup on top.
+;;
+;; - `lena-describe-at-point', on `C-h .' in Lena buffers, describes the
+;;   name or tactic at point: Lean's hover and the expected type there.
+;;
 ;; - `xref-find-definitions', on `M-.' or Doom's `gd', goes to where the
 ;;   subterm's head is defined; `M-,' or Doom's `C-o' come back.
 ;;
@@ -36,7 +43,8 @@
 ;; references were obtained: the infoview and the help buffer.
 ;;
 ;; A description keeps the references of the subterms it shows for as
-;; long as the help buffer's history can lead back to it.
+;; long as the help buffer's history can lead back to it, or its popup
+;; is open.
 
 ;;; Code:
 
@@ -44,6 +52,7 @@
 (require 'eglot)
 (require 'eldoc)
 (require 'help-mode)
+(require 'visual-wrap)
 (require 'xref)
 
 (require 'lena-eglot)
@@ -82,12 +91,27 @@ Maps nodes to (DOC . ECHO), see `lena-infoview--info-strings'.")
     ("wasDeleted" "The tactic at point deleted this subterm.")
     ("willDelete" "The tactic at point will delete this subterm.")))
 
+(defun lena-infoview--format-markup (markup)
+  "Return MARKUP, Markdown, formatted as Eglot does, and trimmed.
+Leave out the markup that Eglot hides, as the lines around code, since
+point could not move up past them."
+  (with-temp-buffer
+    (insert (lena-eglot-compat-format-markup markup))
+    (let ((pos (point-min)))
+      (while (< pos (point-max))
+        (let ((next (next-single-property-change pos 'invisible nil
+                                                 (point-max))))
+          (if (get-text-property pos 'invisible)
+              (delete-region pos next)
+            (setq pos next)))))
+    (string-trim (buffer-string))))
+
 (defun lena-infoview--docstring (info)
   "Return the documentation in INFO, formatted, or nil.
 Markdown is shown as Eglot shows it, with `markdown-mode' if installed."
   (let ((doc (plist-get info :doc)))
     (when (and (stringp doc) (not (string-blank-p doc)))
-      (string-trim (lena-eglot-compat-format-markup doc)))))
+      (lena-infoview--format-markup doc))))
 
 (defun lena-infoview--without-nodes (string)
   "Return a copy of STRING without the nodes in it."
@@ -190,6 +214,345 @@ and show the tooltip once Lean answers, if the mouse is still there."
                  (lambda (_) (lena-infoview--tooltip-done buffer node))))
               nil))))))
 
+;;;; Popup:
+
+(defcustom lena-infoview-help-display-action nil
+  "Action with which descriptions of subterms are shown, or nil.
+If nil, the help buffer is shown as other help buffers are, as
+`display-buffer-alist' says.  The value
+`(lena-infoview-display-in-popup)' shows descriptions in popups below
+the subterm, without moving point.  Moving point or editing closes the
+popup; describing the subterm again, \\[lena-infoview-enter-peek], or a
+prefix argument enters it, and \\[scroll-other-window] scrolls it.  In a
+popup, `q' closes it, and selecting another window closes all.  Other
+values are actions as for
+`display-buffer'; they take precedence over `display-buffer-alist', and
+so over Doom Emacs' popup rules."
+  :type '(choice (const :tag "Like other help buffers" nil)
+                 (const :tag "Popup next to the subterm"
+                        (lena-infoview-display-in-popup))
+                 (sexp :tag "Other action"))
+  :group 'lena-infoview)
+
+(defvar lena-infoview--peek nil
+  "Where a popup about to open belongs if it is not selected, or nil.
+A list (WINDOW BUFFER POINT TICK) of the window that asked for it, its
+buffer, and point and `buffer-chars-modified-tick' there at the time.
+Bound while the popup opens.")
+
+(defvar-local lena-infoview--help-level 1
+  "Level of the current help buffer: 1, or more in stacked popups.")
+;; Showing a description resets the local variables of its buffer.
+(put 'lena-infoview--help-level 'permanent-local t)
+
+(defconst lena-infoview--quit-commands
+  '(keyboard-quit keyboard-escape-quit evil-force-normal-state doom/escape)
+  "Commands that dismiss popups peeked at, and descriptions asked for.")
+
+(defvar lena-infoview--dismissals 0
+  "How often popups or descriptions asked for were dismissed.
+A description whose answer comes after a dismissal is not shown.")
+
+(defun lena-infoview--note-dismissal ()
+  "Count the command just run if it dismisses, see `lena-infoview--dismissals'.
+In `post-command-hook' once a description was asked for."
+  (when (memq this-command lena-infoview--quit-commands)
+    (cl-incf lena-infoview--dismissals)))
+
+(defun lena-infoview--unpeek (frame)
+  "Make FRAME, a popup, no longer peeked at, as when it is selected."
+  (set-frame-parameter frame 'lena-infoview-peek nil)
+  (redirect-frame-focus frame nil))
+
+(defun lena-infoview--popups-p ()
+  "Return non-nil if descriptions are shown in popups.
+See `lena-infoview-help-display-action'."
+  (memq #'lena-infoview-display-in-popup
+        (ensure-list (car lena-infoview-help-display-action))))
+
+(defun lena-infoview--popup-p (&optional frame)
+  "Return non-nil if FRAME, or the selected frame, is a popup of Lena."
+  (frame-parameter frame 'lena-infoview-popup))
+
+(defun lena-infoview--delete-popup (frame)
+  "Delete FRAME, a popup, and its help buffer if that is a stacked level."
+  (let ((buffer (window-buffer (frame-root-window frame))))
+    (delete-frame frame)
+    (when (and (buffer-live-p buffer)
+               (> (buffer-local-value 'lena-infoview--help-level buffer) 1))
+      (kill-buffer buffer))))
+
+(defun lena-infoview-close-popups ()
+  "Close all popups of descriptions.
+Return to the window that the first was asked from, if it was selected."
+  (interactive)
+  (cl-incf lena-infoview--dismissals)
+  (let* ((popups (seq-filter #'lena-infoview--popup-p (frame-list)))
+         (inside (memq (selected-frame) popups))
+         (origin (seq-some (lambda (frame)
+                             (frame-parameter frame 'lena-infoview-origin))
+                           (seq-remove (lambda (frame)
+                                         (frame-parameter
+                                          frame 'lena-infoview-popup-parent))
+                                       popups))))
+    (mapc #'lena-infoview--delete-popup popups)
+    (when inside
+      (lena-infoview--select-origin origin))))
+
+(defun lena-infoview--select-origin (origin)
+  "Select ORIGIN, the window that a popup was asked from, if it is live."
+  (when (window-live-p origin)
+    (select-frame-set-input-focus (window-frame origin))
+    (select-window origin)))
+
+(defun lena-infoview--fit-popup (window)
+  "Fit the popup of WINDOW to the text it shows."
+  ;; As small as the text, below the minimum size of windows, at most as
+  ;; wide as the lines of Lean's documentation, and within the room
+  ;; below the subterm and the frame's width: Emacs moves a popup that
+  ;; does not fit over everything, the subterm too.
+  (let* ((frame (window-frame window))
+         (parent (frame-parent frame))
+         (room (- (nth 3 (window-pixel-edges (frame-root-window parent)))
+                  (cdr (frame-position frame))))
+         (window-min-height 1)
+         (window-min-width 1))
+    (fit-frame-to-buffer
+     frame (max 3 (min 25 (1- (/ room (frame-char-height frame))))) 1
+     (min 100 (- (/ (frame-inner-width parent) (frame-char-width frame)) 2))
+     10)))
+
+(defun lena-infoview--close-popup (frame)
+  "Delete FRAME, a popup, and select where it was asked from if selected.
+Emacs calls this when `quit-window' closes the popup, as the frame's
+`auto-hide-function', which deletes the frame instead of iconifying it
+as `frame-auto-hide-function' would."
+  (let ((inside (eq (selected-frame) frame))
+        (origin (frame-parameter frame 'lena-infoview-origin)))
+    (lena-infoview--delete-popup frame)
+    (when inside
+      (lena-infoview--select-origin origin))))
+
+(defvar lena-infoview--return)
+
+(defun lena-infoview--forget-return ()
+  "Stop returning to the window that asked for the description."
+  (setq lena-infoview--return nil)
+  (remove-hook 'window-selection-change-functions
+               #'lena-infoview--return-from-help))
+
+(defun lena-infoview--peek-here ()
+  "Return a peek, as `lena-infoview--peek', from point in this window."
+  (list (selected-window) (current-buffer) (point)
+        (buffer-chars-modified-tick)))
+
+(defun lena-infoview--peek-at-point-p (peek)
+  "Return non-nil if PEEK, as `lena-infoview--peek', is still asked for.
+That is while its window is selected and shows its buffer, with point
+where it was and the text unchanged."
+  (pcase peek
+    (`(,window ,buffer ,pos ,tick)
+     (and (eq window (selected-window))
+          (eq buffer (window-buffer window))
+          (= pos (window-point window))
+          (= tick (buffer-chars-modified-tick buffer))))))
+
+(defun lena-infoview--peeked-popup ()
+  "Return the popup that the selected window peeks at from point, or nil."
+  (seq-find (lambda (frame)
+              (lena-infoview--peek-at-point-p
+               (frame-parameter frame 'lena-infoview-peek)))
+            (frame-list)))
+
+(defun lena-infoview--peek-window ()
+  "Return the window of the popup that the selected window peeks at, or nil."
+  (when-let* ((frame (lena-infoview--peeked-popup)))
+    (frame-root-window frame)))
+
+(defun lena-infoview--scroll-window ()
+  "Return the window for \\[scroll-other-window]: a popup peeked at, if any."
+  (or (lena-infoview--peek-window) (next-window)))
+
+(defvar evil-state)
+
+(defun lena-infoview--evil-command-state-p ()
+  "Return non-nil in Evil's normal and motion states."
+  (and (bound-and-true-p evil-local-mode)
+       (memq evil-state '(normal motion))))
+
+(defun lena-infoview--peek-key (command)
+  "Return COMMAND where keys run commands rather than insert text, or nil.
+That is in read-only buffers, and in Evil's normal and motion states,
+while the selected window peeks at a popup.  A filter of the keys in
+`lena-infoview-peek-map'."
+  (and (or buffer-read-only (lena-infoview--evil-command-state-p))
+       ;; Not from the minibuffer, where popups are left alone.
+       (lena-infoview--peek-window)
+       command))
+
+(defvar-keymap lena-infoview-peek-map
+  :doc "Keys while the selected window peeks at a popup.
+A transient keymap, so they take precedence over others, also Evil's.
+They apply where keys run commands, see `lena-infoview--peek-key'."
+  "q" '(menu-item "" lena-infoview-close-peek
+                  :filter lena-infoview--peek-key))
+
+(defun lena-infoview-close-peek ()
+  "Close the popup that the selected window peeks at."
+  (interactive)
+  (cl-incf lena-infoview--dismissals)
+  (when-let* ((frame (lena-infoview--peeked-popup)))
+    (lena-infoview--delete-popup frame)))
+
+(defun lena-infoview-enter-peek ()
+  "Select the popup that the selected window peeks at."
+  (interactive)
+  (lena-infoview--enter-popup
+   (or (lena-infoview--peeked-popup) (user-error "No popup to enter"))))
+
+(defun lena-infoview--enter-popup (frame)
+  "Select FRAME, a popup that was only peeked at."
+  (lena-infoview--unpeek frame)
+  (select-frame-set-input-focus frame)
+  (select-window (frame-root-window frame)))
+
+(defun lena-infoview--refuse-focus ()
+  "Select the window again that the selected popup is peeked at from.
+With the focus following the mouse pointer and no window manager on X,
+a popup that opens under the pointer gets the focus, and would get the
+keys meant for that window.  A click into it still enters it."
+  (pcase (frame-parameter nil 'lena-infoview-peek)
+    ((and `(,origin . ,_)
+          (guard (eq (framep (selected-frame)) 'x))
+          (guard (window-live-p origin))
+          (guard (memq (car-safe last-input-event) '(switch-frame focus-in))))
+     (redirect-frame-focus (selected-frame) (window-frame origin))
+     (select-frame (window-frame origin) 'norecord)
+     (select-window origin 'norecord))))
+
+(defun lena-infoview--prune-popups (&rest _)
+  "Close the popups that are no longer looked at.
+Keep the selected popup and those it was asked from, and the popups
+peeked at from the selected window while point stays and the text is
+unchanged;
+left for that window, a popup is peeked at again.  \\[keyboard-quit]
+closes the latter too.  Leaving a popup for another
+window, by a command, a click, or one that shows a definition or the
+goals, closes it, not while the minibuffer is used from it.  Run from
+`window-selection-change-functions' and `post-command-hook' while a
+popup is open."
+  (lena-infoview--refuse-focus)
+  (unless (or (minibufferp (window-buffer (selected-window)))
+              ;; Only commands close popups, not the window system
+              ;; moving the focus, as macOS may right after one opens.
+              (memq (car-safe last-input-event)
+                    '(switch-frame focus-in focus-out)))
+    (let ((open nil)
+          (quit (memq this-command lena-infoview--quit-commands))
+          (keep (let ((frame (selected-frame)) (keep nil))
+                  ;; The selected popup and those it was asked from.
+                  (while (and frame (lena-infoview--popup-p frame))
+                    ;; A click into a popup peeked at enters it.
+                    (lena-infoview--unpeek frame)
+                    (push frame keep)
+                    (setq frame (frame-parameter
+                                 frame 'lena-infoview-popup-parent)))
+                  keep)))
+      (dolist (frame (frame-list))
+        (when (lena-infoview--popup-p frame)
+          (if (or (memq frame keep)
+                  (and (not quit)
+                       (lena-infoview--peek-at-point-p
+                        (frame-parameter frame 'lena-infoview-peek))))
+              (setq open t)
+            ;; The selection went elsewhere on purpose: do not return
+            ;; to where the description was asked from.
+            (lena-infoview--forget-return)
+            (lena-infoview--delete-popup frame))))
+      (unless open
+        (remove-hook 'window-selection-change-functions
+                     #'lena-infoview--prune-popups)
+        (remove-hook 'post-command-hook #'lena-infoview--prune-popups)))))
+
+(defun lena-infoview-display-in-popup (buffer alist)
+  "Display BUFFER in a popup next to point, a child frame.
+If a popup shows BUFFER already, as when a description leads to another,
+show it there.  This is an action function for `display-buffer', see
+there for ALIST; `lena-infoview-help-display-action' makes descriptions
+use it."
+  (if-let* ((old (get-buffer-window buffer t))
+            ((lena-infoview--popup-p (window-frame old))))
+      (let ((frame (window-frame old)))
+        ;; It now belongs to the subterm just described.
+        (set-frame-parameter frame 'lena-infoview-origin (selected-window))
+        (set-frame-parameter frame 'lena-infoview-peek lena-infoview--peek)
+        (lena-infoview--fit-popup old)
+        old)
+    (let* ((origin (selected-window))
+           (from (window-frame origin))
+           (edges (window-inside-pixel-edges origin))
+           (xy (posn-x-y (posn-at-point (window-point origin) origin)))
+           ;; A popup asked for from another is a child of the same
+           ;; frame, not of the popup, which would confine it.
+           (offset (if (lena-infoview--popup-p from)
+                       (frame-position from)
+                     '(0 . 0)))
+           ;; Not for this frame: hooks that set up frames for the
+           ;; user, such as perspectives and workspaces.
+           (after-make-frame-functions nil)
+           (window
+            (display-buffer-in-child-frame
+             buffer
+             `((child-frame-parameters
+                (parent-frame . ,(frame-root-frame from))
+                (left . ,(+ (car offset) (nth 0 edges) (car xy)))
+                (top . ,(+ (cdr offset) (nth 1 edges) (cdr xy)
+                           (default-line-height)))
+                (lena-infoview-popup . t)
+                (lena-infoview-origin . ,origin)
+                (lena-infoview-popup-parent
+                 . ,(and (lena-infoview--popup-p from) from))
+                (lena-infoview-peek . ,lena-infoview--peek)
+                ;; Peeking leaves the focus where it is, also on macOS.
+                (no-focus-on-map . ,(and lena-infoview--peek t))
+                ;; Prompts from the popup use the minibuffer of the
+                ;; frame it belongs to.
+                (minibuffer . ,(minibuffer-window))
+                ;; The font of that frame, which may differ from the
+                ;; default of new frames, as when it is set by monitor.
+                (font . ,(frame-parameter (frame-root-frame from) 'font))
+                ;; About as much space around the text as in tooltips.
+                (left-fringe . 4) (right-fringe . 4)
+                ;; A title bar in a GUI, but a border on a terminal.
+                (undecorated . ,(display-graphic-p))
+                (child-frame-border-width . 1)
+                (unsplittable . t) (no-other-frame . t)
+                (desktop-dont-save . t) (vertical-scroll-bars . nil)
+                (menu-bar-lines . 0) (tool-bar-lines . 0)
+                (tab-bar-lines . 0))
+               (window-parameters (mode-line-format . none))
+               (dedicated . t)
+               ,@alist))))
+      (when window
+        (let ((frame (window-frame window)))
+          (set-face-background 'child-frame-border
+                               (face-foreground 'shadow nil t) frame)
+          (set-frame-parameter frame 'auto-hide-function
+                               (lambda ()
+                                 (lena-infoview--close-popup frame)))
+          (lena-infoview--fit-popup window)
+          (if lena-infoview--peek
+              ;; Creating a frame selects it.
+              (progn (select-frame (window-frame origin) 'norecord)
+                     (select-window origin 'norecord)
+                     (set-transient-map lena-infoview-peek-map
+                                        #'lena-infoview--peek-window))
+            (raise-frame frame))
+          (add-hook 'window-selection-change-functions
+                    #'lena-infoview--prune-popups)
+          (add-hook 'post-command-hook #'lena-infoview--prune-popups)))
+      window)))
+
 ;;;; Descriptions:
 
 (defconst lena-infoview-help-buffer-name "*Lena Help*"
@@ -202,7 +565,8 @@ and show the tooltip once Lean answers, if the mouse is still there."
   info                                  ; result of `infoToInteractive'
   owner                                 ; owner of the references in INFO
   status                                ; diff status of the subterm
-  source)                               ; marker where the goals were asked
+  source                                ; marker where the goals were asked
+  hover)                                ; Lean's hover, for a Lean buffer
 
 (defvar lena-infoview--pages nil
   "Descriptions whose references are kept, newest first.")
@@ -261,8 +625,45 @@ text properties also apply just after their end."
       (overlay-put overlay 'keymap lena-infoview-node-map)
       (overlay-put overlay 'lena-infoview-node t))))
 
-(defun lena-infoview--insert-page (page)
-  "Insert the description PAGE at point in the help buffer."
+(defun lena-infoview--insert-documentation (doc)
+  "Insert DOC, documentation, and a newline, indenting wrapped lines.
+A wrapped line of a list item, say, continues under its text.  Unlike
+`visual-wrap-prefix-mode', this leaves the terms around alone, whose
+continuations are indented further."
+  (let ((beg (point)))
+    (insert doc "\n")
+    (save-excursion
+      (visual-wrap-prefix-function beg (point)))))
+
+(defun lena-infoview--insert-source-page (page)
+  "Insert the description PAGE of a position in a Lena buffer.
+That is Lean's hover, then the expected type, whose subterms can be
+described in turn."
+  (let* ((contents (plist-get (lena-infoview--page-hover page) :contents))
+         (hover (and contents (lena-infoview--format-markup contents)))
+         (type (plist-get (lena-infoview--page-info page) :type)))
+    (when (and hover (not (string-empty-p hover)))
+      (lena-infoview--insert-documentation hover)
+      (when type (insert "\n")))
+    (when type
+      (insert (propertize "Expected type" 'face 'lena-render-heading) "\n")
+      (let ((start (point))
+            (rendered (lena-render-info (list :type type))))
+        (insert (lena-render-result-text rendered) "\n")
+        (lena-infoview--decorate (lena-render-result-nodes rendered)
+                                 (1- start))))))
+
+(defun lena-infoview--insert-page (page &optional popup)
+  "Insert the description PAGE at point in the help buffer.
+POPUP non-nil means that a popup shows it, next to what it describes."
+  (if (lena-infoview--page-hover page)
+      (lena-infoview--insert-source-page page)
+    (lena-infoview--insert-infoview-page page popup)))
+
+(defun lena-infoview--insert-infoview-page (page &optional popup)
+  "Insert the description PAGE of a subterm of the infoview.
+Unless POPUP, say where the goals were asked, as a popup shows that by
+where it is."
   (let* ((info (lena-infoview--page-info page))
          (rendered (lena-render-info info))
          (start (point))
@@ -271,11 +672,12 @@ text properties also apply just after their end."
     (lena-infoview--decorate (lena-render-result-nodes rendered)
                              (1- start))
     (when-let* ((doc (lena-infoview--docstring info)))
-      (insert "\n" doc "\n"))
+      (insert "\n")
+      (lena-infoview--insert-documentation doc))
     (when-let* ((note (lena-infoview--diff-note
                        (lena-infoview--page-status page))))
       (insert "\n" note "\n"))
-    (when (and source (marker-buffer source))
+    (when (and source (marker-buffer source) (not popup))
       (insert "\nFrom the goals at ")
       (insert-text-button (lena-infoview--location (marker-buffer source) source)
                           'action (lambda (_)
@@ -287,30 +689,57 @@ text properties also apply just after their end."
 (define-derived-mode lena-infoview-help-mode help-mode "Lena Help"
   "Major mode of the descriptions of subterms of Lena's infoview.
 The subterms shown can be described in turn with \\<lena-infoview-node-map>\\[lena-infoview-describe] or a click.
-Help's history commands go back and forth, and \\[xref-find-definitions] goes to the
-definition of a subterm.
+In a window, Help's history commands go back and forth; a popup shows
+one description.  \\[xref-find-definitions] goes to the definition of a subterm.
 
 \\{lena-infoview-help-mode-map}"
   (setq-local truncate-lines nil
-              word-wrap t)
+              word-wrap t
+              ;; No hollow cursor in a popup peeked at.
+              cursor-in-non-selected-windows nil
+              ;; Wrapped lines are indented instead.
+              fringe-indicator-alist
+              (cons '(continuation nil nil) fringe-indicator-alist))
   (lena-infoview-hover-setup)
-  (add-hook 'kill-buffer-hook #'lena-infoview--release-all-pages nil t))
+  (add-hook 'kill-buffer-hook #'lena-infoview--release-buffer-pages nil t))
 
-(defun lena-infoview--help-buffer ()
-  "Return the help buffer of the infoview, creating it if needed."
-  (or (get-buffer lena-infoview-help-buffer-name)
-      (with-current-buffer (get-buffer-create lena-infoview-help-buffer-name)
-        (lena-infoview-help-mode)
-        (current-buffer))))
+(defun lena-infoview--help-buffer (&optional level)
+  "Return the help buffer of LEVEL, by default 1, creating it if needed.
+Stacked popups show the levels above 1."
+  (let* ((level (or level 1))
+         (name (if (= level 1)
+                   lena-infoview-help-buffer-name
+                 (format "%s<%d>" lena-infoview-help-buffer-name level))))
+    (or (get-buffer name)
+        (with-current-buffer (get-buffer-create name)
+          (lena-infoview-help-mode)
+          (setq lena-infoview--help-level level)
+          (current-buffer)))))
 
-(defun lena-infoview--reachable-pages ()
-  "Return the descriptions that the help buffer shows or can go back to."
-  (when-let* ((buffer (get-buffer lena-infoview-help-buffer-name)))
-    (with-current-buffer buffer
-      (seq-filter #'lena-infoview--page-p
-                  (flatten-tree (list help-xref-stack-item
-                                      help-xref-stack
-                                      help-xref-forward-stack))))))
+(defun lena-infoview--target-buffer ()
+  "Return where a description asked for in this buffer is shown.
+From a popup, the level of the next help buffer, for a popup on top of
+it; from another
+help buffer, that buffer; and from elsewhere, nil, for the first.  The
+help buffer of a level is only made once there is something to show."
+  (cond ((not (derived-mode-p 'lena-infoview-help-mode)) nil)
+        ((lena-infoview--popup-p) (1+ lena-infoview--help-level))
+        (t (current-buffer))))
+
+(defun lena-infoview--reachable-pages (&optional except)
+  "Return the descriptions that help buffers show or can go back to.
+Leave out the help buffer EXCEPT."
+  (mapcan (lambda (buffer)
+            (unless (eq buffer except)
+              (with-current-buffer buffer
+                (seq-filter #'lena-infoview--page-p
+                            (flatten-tree (list help-xref-stack-item
+                                                help-xref-stack
+                                                help-xref-forward-stack))))))
+          (seq-filter (lambda (buffer)
+                        (eq (buffer-local-value 'major-mode buffer)
+                            'lena-infoview-help-mode))
+                      (buffer-list))))
 
 (defun lena-infoview--release-page (page)
   "Release the references and the marker of the description PAGE."
@@ -318,37 +747,72 @@ definition of a subterm.
   (when-let* ((source (lena-infoview--page-source page)))
     (set-marker source nil)))
 
-(defun lena-infoview--release-pages ()
-  "Release the references of descriptions that history cannot lead to."
-  (let ((reachable (lena-infoview--reachable-pages)))
+(defun lena-infoview--release-pages (&optional except)
+  "Release the references of descriptions that history cannot lead to.
+Leave out the history of the help buffer EXCEPT, which is going away."
+  (let ((reachable (lena-infoview--reachable-pages except)))
     (setq lena-infoview--pages
           (seq-filter (lambda (page)
                         (or (memq page reachable)
                             (ignore (lena-infoview--release-page page))))
                       lena-infoview--pages))))
 
-(defun lena-infoview--release-all-pages ()
-  "Release the references of all descriptions, as the help buffer is gone."
-  (mapc #'lena-infoview--release-page lena-infoview--pages)
-  (setq lena-infoview--pages nil))
+(defun lena-infoview--release-buffer-pages ()
+  "Release the references that only the current help buffer could reach.
+Run when it is killed."
+  (lena-infoview--release-pages (current-buffer)))
 
-(defun lena-infoview--show-page (page &optional interactive)
-  "Show the description PAGE in the help buffer.
-INTERACTIVE is non-nil if a command asked for it, rather than the
-history.  This is the function of PAGE's items in the history."
-  (let ((buffer (lena-infoview--help-buffer)))
+(defun lena-infoview--show-page (page &optional interactive buffer)
+  "Show the description PAGE in the help buffer BUFFER, or the first.
+BUFFER may also be the level of a help buffer, see
+`lena-infoview--target-buffer'.  INTERACTIVE is non-nil if a command
+asked for it, rather than the history.  This is the function of PAGE's
+items in the history."
+  (let ((buffer (cond ((buffer-live-p buffer) buffer)
+                      ((natnump buffer) (lena-infoview--help-buffer buffer))
+                      (t (lena-infoview--help-buffer)))))
     (with-current-buffer buffer
+      (when (lena-infoview--popups-p)
+        ;; A popup shows one description; those below it lead back.
+        (setq help-xref-stack nil
+              help-xref-forward-stack nil
+              help-xref-stack-item nil))
       ;; `help-setup-xref' records the history of the buffer that
       ;; `help-buffer' names: this one, while it is current and followed.
       (let ((help-xref-following t))
-        (help-setup-xref (list #'lena-infoview--show-page page) interactive)))
-    (with-help-window buffer
-      (with-current-buffer standard-output
-        (lena-infoview--insert-page page)
-        (setq lena-infoview--handle (lena-infoview--page-handle page)
-              lena-infoview--info-cache nil
-              lena-infoview--tooltip-node nil))))
+        (help-setup-xref (list #'lena-infoview--show-page page nil buffer)
+                         interactive)))
+    (let* ((action lena-infoview-help-display-action)
+           (display-buffer-overriding-action
+            (or action display-buffer-overriding-action))
+           ;; A popup is selected unless only peeked at, and closes
+           ;; once left.
+           (help-window-select
+            (if (lena-infoview--popups-p)
+                (not lena-infoview--peek)
+              help-window-select)))
+      (with-help-window buffer
+        (with-current-buffer standard-output
+          (lena-infoview--insert-page page (lena-infoview--popups-p))
+          (setq lena-infoview--handle (lena-infoview--page-handle page)
+                lena-infoview--info-cache nil
+                lena-infoview--tooltip-node nil))))
+    (when (lena-infoview--popups-p)
+      (lena-infoview--trim-popup buffer)))
   (lena-infoview--release-pages))
+
+(defun lena-infoview--trim-popup (buffer)
+  "Fit the popup showing BUFFER to its text, without a last empty line.
+Help ends the text with a newline, which would pad the popup."
+  (with-current-buffer buffer
+    (let ((inhibit-read-only t))
+      (save-excursion
+        (goto-char (point-max))
+        (delete-region (progn (skip-chars-backward "\n") (point))
+                       (point-max)))))
+  (when-let* ((window (get-buffer-window buffer t))
+              ((lena-infoview--popup-p (window-frame window))))
+    (lena-infoview--fit-popup window)))
 
 (defvar lena-infoview--return nil
   "Where to return when the help window closes, as (HELP . WINDOW).
@@ -384,29 +848,58 @@ ORIGIN is the window that asked for the description."
       (add-hook 'window-selection-change-functions
                 #'lena-infoview--return-from-help))))
 
-(defun lena-infoview-describe (&optional pos)
+(defun lena-infoview-describe (&optional pos select)
   "Describe the subterm at POS, or point, in a help buffer.
 Show it with all its arguments made explicit, its type, its
 documentation, and how the tactic at point changes it.  The subterms in
-the description can be described in turn."
-  (interactive)
+the description can be described in turn.
+
+In a popup, see `lena-infoview-help-display-action', point stays where
+it is until the subterm is described again, which selects the popup, or
+SELECT, the prefix argument, is non-nil."
+  (interactive (list nil current-prefix-arg))
   (let* ((node (or (lena-render-node-at (or pos (point)))
                    (user-error "No subterm at point")))
-         (handle (lena-infoview--live-handle))
+         (peeked (lena-infoview--peeked-popup)))
+    (if peeked
+        (lena-infoview--enter-popup peeked)
+      (lena-infoview--describe node select))))
+
+(defun lena-infoview--show-description (page peek dismissals origin target)
+  "Show PAGE, asked for from the window ORIGIN, in TARGET.
+TARGET is as `lena-infoview--show-page' takes it.  Release the
+references of PAGE instead if popups were dismissed since, when
+`lena-infoview--dismissals' was DISMISSALS, or if PEEK, as
+`lena-infoview--peek', is no longer asked for, as when point moved on."
+  (if (not (and (= dismissals lena-infoview--dismissals)
+                (or (not peek) (lena-infoview--peek-at-point-p peek))))
+      (lena-rpc-owner-release (lena-infoview--page-owner page))
+    (let ((lena-infoview--peek peek))
+      (push page lena-infoview--pages)
+      (lena-infoview--show-page page t target)
+      (lena-infoview--return-after-help origin))))
+
+(defun lena-infoview--describe (node select)
+  "Describe NODE, see `lena-infoview-describe' for SELECT."
+  (let* ((handle (lena-infoview--live-handle))
          (owner (lena-rpc-make-owner))
-         (origin (selected-window)))
+         (origin (selected-window))
+         (target (lena-infoview--target-buffer))
+         (peek (and (not select) (lena-infoview--popups-p)
+                    (lena-infoview--peek-here)))
+         (dismissals lena-infoview--dismissals))
+    (add-hook 'post-command-hook #'lena-infoview--note-dismissal)
     (lena-rpc-info-to-interactive
      handle (lena-render-node-info node)
      (lambda (info)
        (if (not info)
            (lena-rpc-owner-release owner)
-         (let ((page (lena-infoview--page-create
-                      :handle handle :info info :owner owner
-                      :status (lena-render-node-diff-status node)
-                      :source (lena-infoview--handle-marker handle))))
-           (push page lena-infoview--pages)
-           (lena-infoview--show-page page t)
-           (lena-infoview--return-after-help origin))))
+         (lena-infoview--show-description
+          (lena-infoview--page-create
+           :handle handle :info info :owner owner
+           :status (lena-render-node-diff-status node)
+           :source (lena-infoview--handle-marker handle))
+          peek dismissals origin target)))
      :owner owner :slot 'infoview-describe
      :failure (lambda (error)
                 (message "%s" (lena-infoview--failure-message error))))))
@@ -416,6 +909,63 @@ the description can be described in turn."
   (interactive "e")
   (mouse-set-point event)
   (lena-infoview-describe))
+
+;;;; In Lena buffers:
+
+(defun lena-infoview--hover (success)
+  "Ask Lean for its hover at point, and call SUCCESS with it or nil."
+  (jsonrpc-async-request
+   (lena-eglot-server-or-lose) :textDocument/hover
+   (lena-eglot-compat-position-params)
+   :success-fn (lambda (hover) (funcall success hover))
+   :error-fn (lambda (_) (funcall success nil))
+   :timeout-fn (lambda () (funcall success nil))))
+
+(defun lena-describe-at-point (&optional select)
+  "Describe what is at point in a Lena buffer.
+Show Lean's hover, the signature and documentation of the name or the
+tactic at point, and below it the type that Lean expects of the term
+there, whose subterms can be described in turn.  Show it as
+`lena-infoview-describe' shows descriptions, see there for SELECT.
+Without Lean, show the documentation buffer of ElDoc instead."
+  (interactive "P")
+  (cond
+   ((not (eglot-managed-p)) (call-interactively #'eldoc-doc-buffer))
+   ((lena-infoview--peeked-popup)
+    (lena-infoview--enter-popup (lena-infoview--peeked-popup)))
+   (t
+    (let* ((buffer (current-buffer))
+           (origin (selected-window))
+           (handle (lena-rpc-open (point)))
+           (owner (lena-rpc-make-owner))
+           (target (lena-infoview--target-buffer))
+           (peek (and (not select) (lena-infoview--popups-p)
+                      (lena-infoview--peek-here)))
+           (dismissals lena-infoview--dismissals)
+           (hover 'pending)
+           (goal 'pending))
+      (add-hook 'post-command-hook #'lena-infoview--note-dismissal)
+      (cl-flet
+          ((finish ()
+             (cond
+              ((or (eq hover 'pending) (eq goal 'pending)))
+              ;; Both answers are in, but the buffer is gone.
+              ((not (buffer-live-p buffer))
+               (lena-rpc-owner-release owner))
+              ((not (or hover goal))
+               (lena-rpc-owner-release owner)
+               (message "Lean has nothing to say about this"))
+              (t
+               (lena-infoview--show-description
+                (lena-infoview--page-create
+                 :handle handle :info goal :owner owner
+                 :hover (or hover '(:contents "")))
+                peek dismissals origin target)))))
+        (lena-infoview--hover (lambda (result) (setq hover result) (finish)))
+        (lena-rpc-get-interactive-term-goal
+         handle (lambda (result) (setq goal result) (finish))
+         :owner owner :slot 'describe-term-goal
+         :failure (lambda (_) (setq goal nil) (finish))))))))
 
 (defvar-keymap lena-infoview-node-map
   :doc "Keymap of the subterms in the infoview and in their descriptions."
@@ -495,6 +1045,14 @@ Return nil if the target file cannot be read."
 ;;;; Doom Emacs:
 
 (defvar +lookup-documentation-functions)
+(defvar doom-escape-hook)
+
+(defun lena-infoview--escape-popup ()
+  "Close the popups of descriptions, for Doom's `ESC'.
+Doom's own popups are windows; its `ESC' does not close child frames."
+  (when (or (lena-infoview--popup-p) (lena-infoview--peek-window))
+    (lena-infoview-close-popups)
+    t))
 
 (defun lena-infoview--lookup-documentation (_identifier)
   "Describe the subterm at point, for Doom Emacs' `+lookup/documentation'.
@@ -506,6 +1064,14 @@ lookup must leave the windows alone until then."
 
 ;;;; Setup:
 
+(defun lena-infoview-popup-setup ()
+  "Make the keys for popups described from the current buffer reach them.
+\[scroll-other-window] scrolls a popup peeked at, and so does Doom
+Emacs' `ESC' close it."
+  (setq-local other-window-scroll-default #'lena-infoview--scroll-window)
+  (when (boundp 'doom-escape-hook)
+    (add-hook 'doom-escape-hook #'lena-infoview--escape-popup nil t)))
+
 (defun lena-infoview-hover-setup ()
   "Make the subterms shown in the current buffer report on themselves."
   (add-hook 'eldoc-documentation-functions #'lena-infoview-eldoc-function
@@ -514,6 +1080,7 @@ lookup must leave the windows alone until then."
   (when lena-eldoc-idle-delay
     (setq-local eldoc-idle-delay lena-eldoc-idle-delay))
   (add-hook 'xref-backend-functions #'lena-infoview--xref-backend nil t)
+  (lena-infoview-popup-setup)
   ;; Only with Doom's lookup module loaded: adding to the hook would
   ;; define it, and the module's own definition would not take effect.
   (when (boundp '+lookup-documentation-functions)
@@ -527,7 +1094,14 @@ lookup must leave the windows alone until then."
 HANDLE is the RPC handle of the references shown from now on."
   (setq lena-infoview--handle handle
         lena-infoview--info-cache nil
-        lena-infoview--tooltip-node nil))
+        lena-infoview--tooltip-node nil)
+  ;; The subterms that popups were peeked at from here are gone.
+  (dolist (frame (frame-list))
+    (pcase (frame-parameter frame 'lena-infoview-peek)
+      (`(,window . ,_)
+       (when (or (not (window-live-p window))
+                 (eq (window-buffer window) (current-buffer)))
+         (lena-infoview--delete-popup frame))))))
 
 (provide 'lena-infoview-hover)
 

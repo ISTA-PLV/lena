@@ -273,6 +273,221 @@ From the goals at Source.lean:2:2.
         (should (equal (buffer-name) "Source.lean"))
         (should (looking-at "rfl"))))))
 
+(ert-deftest lena-infoview-hover-test-describe-display-action ()
+  "Descriptions use `lena-infoview-help-display-action' over other rules."
+  (lena-infoview-hover-test-with-server
+    (lena-infoview-hover-test-with-goal
+      (let* ((used nil)
+             (lena-infoview-help-display-action
+              (list (lambda (buffer alist)
+                      (setq used buffer)
+                      (display-buffer-use-some-window buffer alist))))
+             ;; As Doom's popup rules do.
+             (display-buffer-alist
+              `((,(regexp-quote lena-infoview-help-buffer-name)
+                 (lambda (&rest _) (error "Rule of display-buffer-alist"))))))
+        (lena-test-goto "n = 0")
+        (lena-infoview-describe)
+        (should (eq used (get-buffer lena-infoview-help-buffer-name)))))))
+
+(ert-deftest lena-infoview-hover-test-describe-popup ()
+  "A popup shows one description, without history or where it was asked."
+  (lena-infoview-hover-test-with-server
+    (lena-infoview-hover-test-with-goal
+      (let ((lena-infoview-help-display-action
+             '(lena-infoview-display-in-popup)))
+        ;; Child frames need a window system; a window does here.
+        (cl-letf (((symbol-function 'lena-infoview-display-in-popup)
+                   #'display-buffer-pop-up-window))
+          (lena-test-goto "n = 0")
+          (lena-infoview-describe)
+          (let ((first (car lena-infoview--pages)))
+            (lena-test-goto "n = 0")
+            (lena-infoview-describe)
+            ;; No last newline, which would pad the popup.
+            (should (equal (lena-infoview-hover-test-help)
+                           "n : Nat\n\nThe `n` of the test."))
+            ;; Nothing leads back to the first, so it is released.
+            (should (lena-rpc-owner-released
+                     (lena-infoview--page-owner first)))
+            (should (= (length lena-infoview--pages) 1))))))))
+
+(ert-deftest lena-infoview-hover-test-describe-from-popup ()
+  "A description asked for in a popup goes to a popup on top of it."
+  (with-temp-buffer
+    (lena-infoview-help-mode)
+    (setq lena-infoview--help-level 2)
+    (cl-letf (((symbol-function 'lena-infoview--popup-p) #'always))
+      (should (= (lena-infoview--target-buffer) 3)))
+    (should (eq (lena-infoview--target-buffer) (current-buffer)))))
+
+(ert-deftest lena-infoview-hover-test-peek-map ()
+  "While a popup is peeked at, `q' closes it, and has its own use otherwise."
+  (with-temp-buffer
+    (setq buffer-read-only t)
+    (cl-letf (((symbol-function 'lena-infoview--peek-window) #'selected-window))
+      (let ((overriding-terminal-local-map lena-infoview-peek-map))
+        (should (eq (key-binding (kbd "q")) #'lena-infoview-close-peek)))
+      (let ((overriding-terminal-local-map nil))
+        (should-not (eq (key-binding (kbd "q")) #'lena-infoview-close-peek))))
+    ;; Not once no popup is peeked at, as from the minibuffer.
+    (let ((overriding-terminal-local-map lena-infoview-peek-map))
+      (should-not (eq (key-binding (kbd "q")) #'lena-infoview-close-peek)))))
+
+(defvar evil-local-mode)
+(defvar evil-state)
+
+(ert-deftest lena-infoview-hover-test-peek-map-text ()
+  "Where keys insert text, `q' inserts it also while a popup is peeked at."
+  (with-temp-buffer
+    (cl-letf (((symbol-function 'lena-infoview--peek-window) #'selected-window))
+      (let ((overriding-terminal-local-map lena-infoview-peek-map))
+        (should-not (eq (key-binding (kbd "q")) #'lena-infoview-close-peek))
+        (let ((evil-local-mode t) (evil-state 'insert))
+          (should-not (eq (key-binding (kbd "q")) #'lena-infoview-close-peek)))
+        (let ((evil-local-mode t) (evil-state 'normal))
+          (should (eq (key-binding (kbd "q")) #'lena-infoview-close-peek)))))))
+
+(ert-deftest lena-infoview-hover-test-peek-at-point ()
+  "A popup is peeked at until point moves, the text changes, or the buffer."
+  (with-temp-buffer
+    (insert "abc")
+    (let ((window (selected-window)))
+      (set-window-buffer window (current-buffer))
+      (set-window-point window 1)
+      (let ((peek (lena-infoview--peek-here)))
+        (should (lena-infoview--peek-at-point-p peek))
+        (set-window-point window 2)
+        (should-not (lena-infoview--peek-at-point-p peek))
+        (set-window-point window 1)
+        (save-excursion
+          (goto-char (point-max))
+          (insert "d"))
+        (should-not (lena-infoview--peek-at-point-p peek)))
+      (let ((peek (lena-infoview--peek-here)))
+        (with-temp-buffer
+          (insert "xyz")
+          (set-window-buffer window (current-buffer))
+          (set-window-point window 1)
+          (should-not (lena-infoview--peek-at-point-p peek)))))))
+
+(ert-deftest lena-infoview-hover-test-source-scroll ()
+  "In Lena buffers, \[scroll-other-window] scrolls a popup peeked at."
+  (with-temp-buffer
+    (lena-mode)
+    (should (eq other-window-scroll-default #'lena-infoview--scroll-window))))
+
+(ert-deftest lena-infoview-hover-test-documentation-wrap ()
+  "Wrapped lines of documentation continue under their text."
+  (with-temp-buffer
+    (insert (propertize "f x" 'wrap-prefix "    ") "\n\n")
+    (lena-infoview--insert-documentation "Some text.\n- a list item")
+    (goto-char (point-min))
+    ;; A term keeps its own indentation of continuations.
+    (should (equal (get-text-property (point) 'wrap-prefix) "    "))
+    (search-forward "a list item")
+    ;; An item continues under its text, after the marker.
+    (should (get-text-property (match-beginning 0) 'wrap-prefix))))
+
+(ert-deftest lena-infoview-hover-test-format-markup ()
+  "The markup that Eglot hides, as around code, is left out."
+  (cl-letf (((symbol-function 'lena-eglot-compat-format-markup)
+             (lambda (_)
+               (concat (propertize "```lean\n" 'invisible t)
+                       "f : Nat\n"
+                       (propertize "```\n" 'invisible t)
+                       "Some text.\n"))))
+    (should (equal (lena-infoview--format-markup "")
+                   "f : Nat\nSome text."))))
+
+;;;; Descriptions in Lena buffers:
+
+(defmacro lena-infoview-hover-test-in-source (hover goal &rest body)
+  "Run BODY in Source.lean with Lean answering HOVER and GOAL.
+HOVER is the answer to `textDocument/hover', GOAL that to
+`getInteractiveTermGoal'; both may be nil.  Lean answers at once."
+  (declare (indent 2) (debug t))
+  `(lena-infoview-hover-test-with-server
+     (let ((handle (lena-infoview-hover-test-handle)))
+       (cl-letf (((symbol-function 'eglot-managed-p) #'always)
+                 ((symbol-function 'lena-eglot-flush-changes) #'ignore)
+                 ((symbol-function 'lena-rpc-open) (lambda (_) handle))
+                 ((symbol-function 'lena-infoview--hover)
+                  (lambda (success) (funcall success ,hover)))
+                 ((symbol-function 'lena-rpc-get-interactive-term-goal)
+                  (lambda (_handle success &rest keys)
+                    (let ((goal ,goal))
+                      (when-let* ((owner (plist-get keys :owner)))
+                        (setf (lena-rpc-owner-refs owner)
+                              (lena-rpc-collect-refs goal :__rpcref)))
+                      (funcall success goal)))))
+         (with-current-buffer "Source.lean"
+           (switch-to-buffer (current-buffer))
+           (goto-char (point-min))
+           ,@body)))))
+
+(ert-deftest lena-infoview-hover-test-describe-source ()
+  "In a Lena buffer, the hover and the expected type are described."
+  (lena-infoview-hover-test-in-source
+      '(:contents (:kind "plaintext" :value "n : Nat\n\nThe `n` of the test."))
+      (list :type (lena-test-code '("Nat" "12")) :hyps [])
+    (lena-describe-at-point)
+    (should (equal (lena-infoview-hover-test-help)
+                   "n : Nat
+
+The `n` of the test.
+
+Expected type
+Nat
+"))
+    ;; The subterms of the expected type are described in turn.
+    (with-current-buffer lena-infoview-help-buffer-name
+      (lena-test-goto "Expected type")
+      (forward-line)
+      (lena-infoview-describe)
+      (should (string-prefix-p "Nat : Type\n\nThe natural numbers.\n"
+                               (lena-infoview-hover-test-help)))
+      ;; Help's history leads back to the source's description.
+      (help-go-back)
+      (should (string-prefix-p "n : Nat\n" (lena-infoview-hover-test-help))))
+    (should (equal (lena-infoview-hover-test-page-owners) '(nil nil)))))
+
+(ert-deftest lena-infoview-hover-test-describe-source-tactic ()
+  "On a tactic, which has no expected type, only the hover is described."
+  (lena-infoview-hover-test-in-source
+      '(:contents (:kind "plaintext" :value "`rfl` closes the goal."))
+      nil
+    (lena-describe-at-point)
+    (should (equal (lena-infoview-hover-test-help)
+                   "`rfl` closes the goal.\n"))))
+
+(ert-deftest lena-infoview-hover-test-describe-source-nothing ()
+  "Where Lean says nothing, nothing is shown, and no reference kept."
+  (lena-infoview-hover-test-in-source nil nil
+    (lena-describe-at-point)
+    (should-not (get-buffer lena-infoview-help-buffer-name))
+    (should-not lena-infoview--pages)))
+
+(ert-deftest lena-infoview-hover-test-describe-source-dismissed ()
+  "A description whose answer comes after \[keyboard-quit] is not shown."
+  (lena-infoview-hover-test-in-source nil
+      (list :type (lena-test-code '("Nat" "12")) :hyps [])
+    (let (answer)
+      (cl-letf (((symbol-function 'lena-infoview--hover)
+                 (lambda (success) (setq answer success))))
+        (lena-describe-at-point))
+      (let ((this-command #'keyboard-quit))
+        (lena-infoview--note-dismissal))
+      (funcall answer '(:contents (:kind "plaintext" :value "n : Nat"))))
+    (should-not (get-buffer lena-infoview-help-buffer-name))
+    (should-not lena-infoview--pages)))
+
+(ert-deftest lena-infoview-hover-test-describe-source-key ()
+  "`C-h .' describes what is at point in a Lena buffer."
+  (with-temp-buffer
+    (lena-mode)
+    (should (eq (key-binding (kbd "C-h .")) #'lena-describe-at-point))))
+
 (ert-deftest lena-infoview-hover-test-describe-keys ()
   "Subterms are described with RET, mouse-1 and `C-h .'."
   (lena-infoview-hover-test-with-server
@@ -356,6 +571,32 @@ From the goals at Source.lean:2:2.
         (should-not lena-infoview--pages)
         (lena-infoview-describe)
         (should (equal (lena-infoview-hover-test-page-owners) '(nil)))))))
+
+(ert-deftest lena-infoview-hover-test-describe-release-stacked ()
+  "Help buffers of stacked popups keep their own references."
+  (lena-infoview-hover-test-with-server
+    (lena-infoview-hover-test-with-goal
+      (lena-test-goto "n = 0")
+      (lena-infoview-describe)
+      (let ((first (car lena-infoview--pages))
+            (level-2 (lena-infoview--help-buffer 2)))
+        ;; As if asked for in a stacked popup of the first.
+        (cl-letf (((symbol-function 'lena-infoview--target-buffer)
+                   (lambda () level-2)))
+          (lena-infoview-describe))
+        (let ((second (car lena-infoview--pages)))
+          (should-not (eq first second))
+          (with-current-buffer level-2
+            ;; Showing a description keeps the level of its buffer.
+            (should (= lena-infoview--help-level 2))
+            (should (string-prefix-p "n : Nat\n" (buffer-string))))
+          (should (equal (lena-infoview-hover-test-page-owners) '(nil nil)))
+          ;; Closing the second level releases only what it leads to.
+          (kill-buffer level-2)
+          (should (lena-rpc-owner-released (lena-infoview--page-owner second)))
+          (should-not (lena-rpc-owner-released
+                       (lena-infoview--page-owner first)))
+          (should (equal lena-infoview--pages (list first))))))))
 
 (ert-deftest lena-infoview-hover-test-return-from-help ()
   "Closing the help window, as Doom Emacs does, returns to the infoview."
