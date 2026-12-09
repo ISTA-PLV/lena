@@ -527,6 +527,51 @@ fails instead."
       ;; Not shown in a buffer made anew.
       (should-not (lena-infoview--buffer)))))
 
+;;;; Scheduling:
+
+(ert-deftest lena-infoview-test-schedule ()
+  "The infoview follows point at once, then waits until point rests."
+  (let ((lena-infoview--timer nil)
+        (lena-infoview--again nil)
+        (lena-infoview--target nil)
+        (lena-infoview-delay 30)
+        (buffer (current-buffer))
+        (updates nil))
+    (cl-letf (((symbol-function 'lena-infoview--update)
+               (lambda () (push lena-infoview--target updates))))
+      (unwind-protect
+          (progn
+            (lena-infoview--schedule buffer 1)
+            (should (equal updates (list (cons buffer 1))))
+            (let ((timer lena-infoview--timer))
+              ;; A move during the period waits and starts it anew.
+              (lena-infoview--schedule buffer 2)
+              (should (= (length updates) 1))
+              (should-not (eq lena-infoview--timer timer))
+              (should-not (memq timer timer-list))
+              ;; A change from the server waits without prolonging it,
+              ;; or a stream of them would keep the infoview from updating.
+              (setq timer lena-infoview--timer)
+              (lena-infoview--schedule)
+              (should (eq lena-infoview--timer timer)))
+            ;; The period ends, but keys are waiting: no update yet.
+            (let ((unread-command-events (list ?a)))
+              (lena-infoview--cooldown-end))
+            (should (= (length updates) 1))
+            (should (memq lena-infoview--timer timer-list))
+            ;; Point rested: the update is for where it is now.
+            (lena-infoview--cooldown-end)
+            (should (equal updates (list (cons buffer 2) (cons buffer 1))))
+            ;; Without a delay there is no period to wait for.
+            (cancel-timer lena-infoview--timer)
+            (setq lena-infoview--again t)
+            (let ((unread-command-events (list ?a))
+                  (lena-infoview-delay 0))
+              (lena-infoview--cooldown-end))
+            (should (= (length updates) 3)))
+        (when lena-infoview--timer
+          (cancel-timer lena-infoview--timer))))))
+
 (ert-deftest lena-infoview-test-update-superseded-by-processing ()
   "Moving to a line being processed drops the answers for the old one."
   (lena-infoview-test-with-pending-update
