@@ -486,11 +486,14 @@ with the input method on, and \\[toggle-input-method] turns it off."
 
 (defun lena-indent-line ()
   "Indent to the next multiple of `lena-indent-offset'.
-In the left margin indentation, indent the line; otw insert spaces."
-  (when (<= (current-column) (current-indentation))
-    (back-to-indentation))
+Inside the indentation, move to its end and indent the line only if
+its indentation is not a multiple of `lena-indent-offset'"
   (let ((tab-stop-list (list 0 lena-indent-offset)))
-    (tab-to-tab-stop)))
+    (if (>= (current-column) (current-indentation))
+        (tab-to-tab-stop)
+      (back-to-indentation)
+      (unless (zerop (% (current-column) lena-indent-offset))
+        (tab-to-tab-stop)))))
 
 ;;;; Mode:
 
