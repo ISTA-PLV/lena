@@ -371,6 +371,59 @@ From the goals at Source.lean:2:2.
           (set-window-point window 1)
           (should-not (lena-infoview--peek-at-point-p peek)))))))
 
+(ert-deftest lena-infoview-hover-test-quit-popups ()
+  "In a popup, \\[keyboard-quit] closes all popups unless it quits something else."
+  (with-temp-buffer
+    (lena-infoview-help-mode)
+    ;; In a window, the key is not Lena's.
+    (should (eq (key-binding (kbd "C-g")) #'keyboard-quit))
+    (cl-letf (((symbol-function 'lena-infoview--popup-p) #'always))
+      (should (eq (key-binding (kbd "C-g")) #'lena-infoview-quit-popups)))
+    (let ((inhibit-read-only t))
+      (insert "abc"))
+    (let ((closed 0) (popup t) (peeked nil))
+      ;; Child frames need a window system.
+      (cl-letf (((symbol-function 'lena-infoview--popup-p)
+                 (lambda (&optional _) popup))
+                ((symbol-function 'lena-infoview--peeked-popup)
+                 (lambda () peeked))
+                ((symbol-function 'lena-infoview-close-popups)
+                 (lambda () (cl-incf closed))))
+        (cl-flet ((quits ()
+                    (let ((this-command #'lena-infoview-quit-popups))
+                      (should (eq (condition-case nil
+                                      (lena-infoview-quit-popups)
+                                    (quit 'quit))
+                                  'quit))
+                      ;; So that it closes what is peeked at.
+                      (should (eq this-command #'keyboard-quit)))))
+          (lena-infoview-quit-popups)
+          (should (= closed 1))
+          ;; A popup peeked at from this one is closed first.
+          (setq peeked t)
+          (quits)
+          (setq peeked nil)
+          (let ((current-prefix-arg '(4)))
+            (quits))
+          (let ((defining-kbd-macro t))
+            (quits))
+          (let ((transient-mark-mode t))
+            (set-mark (point-min))
+            (activate-mark)
+            (quits))
+          ;; In a window, the help buffer is not a popup.
+          (setq popup nil)
+          (quits)
+          (should (= closed 1))
+          ;; What the key runs elsewhere is run, as in Doom Emacs.
+          (let ((global (make-sparse-keymap)) (ran nil))
+            (keymap-set global "<remap> <keyboard-quit>"
+                        (lambda () (interactive) (setq ran t)))
+            (cl-letf (((symbol-function 'current-global-map)
+                       (lambda () global)))
+              (lena-infoview-quit-popups))
+            (should ran)))))))
+
 (ert-deftest lena-infoview-hover-test-source-scroll ()
   "In Lena buffers, \[scroll-other-window] scrolls a popup peeked at."
   (with-temp-buffer

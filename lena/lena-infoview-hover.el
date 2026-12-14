@@ -221,11 +221,12 @@ and show the tooltip once Lean answers, if the mouse is still there."
 If nil, the help buffer is shown as other help buffers are, as
 `display-buffer-alist' says.  The value
 `(lena-infoview-display-in-popup)' shows descriptions in popups below
-the subterm, without moving point.  Moving point or editing closes the
-popup; describing the subterm again, \\[lena-infoview-enter-peek], or a
-prefix argument enters it, and \\[scroll-other-window] scrolls it.  In a
-popup, `q' closes it, and selecting another window closes all.  Other
-values are actions as for
+the subterm, without moving point.  Moving point, editing or
+\\[keyboard-quit] closes the popup; describing the subterm again,
+\\[lena-infoview-enter-peek], or a prefix argument enters it, and
+\\[scroll-other-window] scrolls it.  In a popup, `q' closes it, and
+\\[keyboard-quit] or selecting another window closes all, see
+`lena-infoview-quit-popups'.  Other values are actions as for
 `display-buffer'; they take precedence over `display-buffer-alist', and
 so over Doom Emacs' popup rules."
   :type '(choice (const :tag "Like other help buffers" nil)
@@ -298,6 +299,31 @@ Return to the window that the first was asked from, if it was selected."
     (mapc #'lena-infoview--delete-popup popups)
     (when inside
       (lena-infoview--select-origin origin))))
+
+(defun lena-infoview-quit-popups ()
+  "Close all popups of descriptions, or quit what else there is to quit.
+In a popup, this is \\[keyboard-quit].  It quits as that key does
+elsewhere instead where that has its own use: with a popup peeked at
+from here, which that closes, with an active region, a prefix argument,
+or a keyboard macro being defined, and outside a popup."
+  (interactive)
+  (if (and (lena-infoview--popup-p)
+           (not (or (lena-infoview--peeked-popup)
+                    (region-active-p)
+                    current-prefix-arg
+                    defining-kbd-macro)))
+      (lena-infoview-close-popups)
+    ;; What the key runs elsewhere, as Doom Emacs' `doom/escape', and as
+    ;; if the key ran it, for `lena-infoview--quit-commands'.
+    (let ((quit (or (command-remapping #'keyboard-quit nil
+                                       (list (current-global-map)))
+                    #'keyboard-quit)))
+      (setq this-command quit)
+      (call-interactively quit))))
+
+(defun lena-infoview--popup-key (command)
+  "Return COMMAND in a popup, or nil.  A filter of keys of popups."
+  (and (lena-infoview--popup-p) command))
 
 (defun lena-infoview--select-origin (origin)
   "Select ORIGIN, the window that a popup was asked from, if it is live."
@@ -702,6 +728,12 @@ one description.  \\[xref-find-definitions] goes to the definition of a subterm.
               (cons '(continuation nil nil) fringe-indicator-alist))
   (lena-infoview-hover-setup)
   (add-hook 'kill-buffer-hook #'lena-infoview--release-buffer-pages nil t))
+
+;; Only in a popup: in a window, the key is left to others, as to Doom
+;; Emacs, which closes its popup windows with it.
+(keymap-set lena-infoview-help-mode-map "<remap> <keyboard-quit>"
+            '(menu-item "" lena-infoview-quit-popups
+                        :filter lena-infoview--popup-key))
 
 (defun lena-infoview--help-buffer (&optional level)
   "Return the help buffer of LEVEL, by default 1, creating it if needed.
