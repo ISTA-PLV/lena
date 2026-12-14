@@ -22,6 +22,7 @@
   '(eglot--capabilities
     eglot--format-markup
     eglot--managed-buffers
+    eglot--managed-mode
     eglot--signal-textDocument/didChange
     eglot--signal-textDocument/didClose
     eglot--signal-textDocument/didOpen
@@ -56,6 +57,17 @@ The column is counted in UTF-16 code units, as LSP requires."
   (save-excursion
     (when pos (goto-char pos))
     (eglot--TextDocumentPositionParams)))
+
+(defun lena-eglot-compat-override-keys (keymap)
+  "Make KEYMAP replace the keys of Eglot in the current buffer.
+A minor mode's keys take precedence over those of the major mode, so
+`lena-mode-map' cannot rebind what `eglot-mode-map' binds.  KEYMAP
+should inherit from `eglot-mode-map', to keep the keys it leaves alone."
+  (setq-local minor-mode-overriding-map-alist
+              (cons (cons 'eglot--managed-mode keymap)
+                    (assq-delete-all 'eglot--managed-mode
+                                     (copy-sequence
+                                      minor-mode-overriding-map-alist)))))
 
 (defun lena-eglot-compat-format-markup (markup)
   "Render MARKUP, an LSP `MarkupContent' or string, as Eglot does."

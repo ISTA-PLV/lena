@@ -173,17 +173,26 @@ Extra.html#Lean.Lsp.PlainTermGoal"
      :success-fn (lena-eglot-eldoc-term-goal-fn cb))
     t))
 
+(defvar-keymap lena-eglot-override-map
+  :doc "Keys of Eglot in Lena buffers, with those that Lena takes over.
+Eglot makes \\[display-local-help] show the documentation buffer of ElDoc;
+in Lena buffers it describes what is at point, as `lena-mode-map' says."
+  :parent eglot-mode-map
+  "<remap> <display-local-help>" #'lena-describe-at-point)
+
 ;;;###autoload
 (defun lena-eglot-configure-when-managed ()
   "Buffer-locally set up ElDoc and Eglot for Lena.
 
 Use ElDoc documentation strategy `compose', apply
 `lena-eldoc-idle-delay' and add ElDoc documentation functions for
-goal and term goal.  Turn `lena-margin-mode' on or off, as option
+goal and term goal.  Let `lena-eglot-override-map' replace the keys of
+Eglot.  Turn `lena-margin-mode' on or off, as option
 `lena-margin' says and as Eglot manages the buffer or not."
   (interactive)
   (require 'lena-margin)
   (lena-margin-update)
+  (lena-eglot-compat-override-keys lena-eglot-override-map)
   (setq-local eldoc-documentation-strategy
               #'eldoc-documentation-compose)
   (when lena-eldoc-idle-delay

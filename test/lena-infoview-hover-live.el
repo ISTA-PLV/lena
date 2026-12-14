@@ -117,6 +117,8 @@
     (unwind-protect
         (progn
           (lena-test-goto "b)")
+          ;; Not the documentation buffer of ElDoc, as Eglot has it.
+          (should (eq (key-binding (kbd "C-h .")) #'lena-describe-at-point))
           (lena-describe-at-point)
           (should (lena-rpc-live-wait
                    (lambda ()

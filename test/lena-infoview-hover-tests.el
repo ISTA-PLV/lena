@@ -482,11 +482,21 @@ Nat
     (should-not (get-buffer lena-infoview-help-buffer-name))
     (should-not lena-infoview--pages)))
 
+(defvar eglot--managed-mode)
+
 (ert-deftest lena-infoview-hover-test-describe-source-key ()
-  "`C-h .' describes what is at point in a Lena buffer."
+  "`C-h .' describes what is at point in a Lena buffer, also with Eglot.
+Eglot binds the key to the documentation buffer of ElDoc, in the keymap
+of a minor mode, which takes precedence over `lena-mode-map'."
   (with-temp-buffer
     (lena-mode)
-    (should (eq (key-binding (kbd "C-h .")) #'lena-describe-at-point))))
+    (should (eq (key-binding (kbd "C-h .")) #'lena-describe-at-point))
+    (cl-letf (((symbol-function 'lena-margin-update) #'ignore))
+      (setq-local eglot--managed-mode t)
+      (should (eq (key-binding (kbd "C-h .")) #'eldoc-doc-buffer))
+      (lena-eglot-configure-when-managed)
+      (dolist (key '("C-h ." "<f1> ."))
+        (should (eq (key-binding (kbd key)) #'lena-describe-at-point))))))
 
 (ert-deftest lena-infoview-hover-test-describe-keys ()
   "Subterms are described with RET, mouse-1 and `C-h .'."
