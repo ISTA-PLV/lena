@@ -18,8 +18,9 @@
 (require 'lena-margin)
 
 ;; Flymake of Emacs 31 runs its backends only in trusted buffers, and
-;; the tests' buffers are their own.
-(setq trusted-content :all)
+;; the tests' buffers are their own.  Set the default, as *scratch*,
+;; where the tests are loaded, has its own value in newer Emacs.
+(setq-default trusted-content :all)
 
 ;;;; Fixtures:
 
