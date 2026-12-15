@@ -30,6 +30,8 @@
 ;; identifies it by its place so that state such as folding survives a
 ;; refresh: (case NAME . N) for the Nth goal named NAME, (goal . N) for
 ;; the Nth goal without a name, and `term-goal' for the expected type.
+;; The target of a goal, from its turnstile to the end of its type,
+;; carries `lena-target'.
 ;; Headings carry `outline-level' on their first line only, the line
 ;; that Outline shows when they are folded; section headings also carry
 ;; `lena-section', `goals', `term-goal' or `messages'.
@@ -261,10 +263,12 @@ it has inserted."
 (defun lena-render--target (goal)
   "Insert the target of GOAL, with its turnstile, as the last line.
 The turnstile shows whether the goal as a whole is removed or inserted."
-  (let ((prefix (or (plist-get goal :goalPrefix) "⊢ ")))
+  (let ((prefix (or (plist-get goal :goalPrefix) "⊢ "))
+        (beg (point)))
     (lena-render--insert prefix (or (lena-render--flag-diff-face goal)
                                     'lena-render-goal-prefix))
     (lena-render--code (plist-get goal :type))
+    (put-text-property beg (point) 'lena-target t)
     (insert "\n")))
 
 (defun lena-render--goal (goal heading key options)

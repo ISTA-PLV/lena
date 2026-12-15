@@ -307,6 +307,140 @@ That is what the goals look like after the next tactic."
                             (get-text-property (point)
                                                'lena-goal)))))))
 
+;;;; Showing the goal:
+
+(defmacro lena-infoview-test-with-short-window (lines &rest body)
+  "Run BODY with the goals of SpinLock in `window', LINES lines high.
+Another window, which shows the buffer Main, is selected; the infoview
+is current."
+  (declare (indent 1) (debug t))
+  `(lena-test-with-goals
+     (let ((main (get-buffer-create "Main")))
+       (unwind-protect
+           (let* ((window (progn (delete-other-windows) (selected-window)))
+                  ;; One more line for the mode line.
+                  (other (split-window window (1+ ,lines))))
+             (set-window-buffer other main)
+             (select-window other)
+             (with-current-buffer (lena-infoview--buffer)
+               ,@body))
+         (delete-other-windows)
+         (kill-buffer main)))))
+
+(defun lena-infoview-test-update ()
+  "Show the goals of SpinLock again, as an update does."
+  (lena-infoview--show (lena-test-spinlock-goals) nil (lena-rpc-make-owner)
+                       "SpinLock.lean:110:2"))
+
+(defun lena-infoview-test-line-at (pos)
+  "Return the text of the line at POS."
+  (save-excursion
+    (goto-char pos)
+    (buffer-substring-no-properties (line-beginning-position)
+                                    (line-end-position))))
+
+(defun lena-infoview-test-pos (string)
+  "Return the start of the first occurrence of STRING."
+  (save-excursion (lena-test-goto string) (point)))
+
+(ert-deftest lena-infoview-test-show-target ()
+  "An update shows the first target at the bottom, with point on it."
+  (lena-infoview-test-with-short-window 8
+    (lena-infoview-test-update)
+    ;; The last line of the target is the last of the window.
+    (should (equal (lena-infoview-test-line-at (window-start window))
+                   "l : Loc"))
+    (should (= (window-point window) (car (lena-infoview--first-target))))))
+
+(ert-deftest lena-infoview-test-show-target-top ()
+  "An update shows the top if the first target fits below it."
+  (lena-infoview-test-with-short-window 20
+    (set-window-start window (lena-infoview-test-pos "R : IProp"))
+    (lena-infoview-test-update)
+    (should (= (window-start window) (point-min)))
+    (should (= (window-point window) (car (lena-infoview--first-target))))))
+
+(ert-deftest lena-infoview-test-show-target-same-view ()
+  "The view after an update does not depend on the view before."
+  (lena-infoview-test-with-short-window 8
+    (dolist (before (list (point-min)
+                          (lena-infoview-test-pos "R : IProp")
+                          (lena-infoview-test-pos "∗HR : R")
+                          (lena-infoview-test-pos "goal 3")))
+      (set-window-start window before)
+      (set-window-point window before)
+      (lena-infoview-test-update)
+      (should (equal (lena-infoview-test-line-at (window-start window))
+                     "l : Loc"))
+      (should (= (window-point window)
+                 (car (lena-infoview--first-target)))))))
+
+(ert-deftest lena-infoview-test-show-target-end ()
+  "A target higher than the window is shown at its end."
+  (lena-infoview-test-with-short-window 3
+    (lena-infoview-test-update)
+    (should (equal (lena-infoview-test-line-at (window-start window))
+                   "∗Hpt : l ↦ some hl_val(#false)"))
+    (should (= (window-point window) (window-start window)))))
+
+;; The search of `lena-infoview--target-start' measures as little text as
+;; it can.  This is the plain search it must agree with: up from the
+;; target, line by line, measuring all the text down to the target.
+(defun lena-infoview-test-target-start-by-line (window end)
+  "Return the start for WINDOW that shows END last, searched line by line."
+  (save-excursion
+    (goto-char end)
+    (vertical-motion 0 window)
+    (let ((pos (point)))
+      (while (and (= (vertical-motion -1 window) -1)
+                  (lena-infoview--fits-p window (point) end))
+        (setq pos (point)))
+      pos)))
+
+(ert-deftest lena-infoview-test-target-start ()
+  "The start that shows a target is the same as a line-by-line search finds.
+Also with wrapped lines, and with lines taller and shorter than the
+default, for which a guess from the height of the window is wrong; those
+heights only take effect when the tests run on a graphical display."
+  (dolist (lines '(1 2 3 5 8 13 20))
+    (lena-infoview-test-with-short-window lines
+      (dolist (heights '(nil 2.0 0.5))
+        (dolist (truncate '(nil t))
+          (setq truncate-lines truncate)
+          (let ((inhibit-read-only t))
+            (remove-overlays)
+            (when heights
+              ;; Every third line in another height.
+              (save-excursion
+                (goto-char (point-min))
+                (while (not (eobp))
+                  (overlay-put (make-overlay (line-beginning-position)
+                                             (line-end-position))
+                               'face (list :height heights))
+                  (forward-line 3)))))
+          (dolist (end (list (point-min)
+                             (cdr (lena-infoview--first-target))
+                             (lena-infoview-test-pos "goal 3")
+                             (point-max)))
+            (should (= (lena-infoview--target-start window end)
+                       (lena-infoview-test-target-start-by-line window end)))))))))
+
+(ert-deftest lena-infoview-test-show-target-selected ()
+  "An update does not scroll the infoview while its window is selected."
+  (lena-infoview-test-with-short-window 8
+    (select-window window)
+    (lena-infoview-test-update)
+    (should (= (window-start window) (point-min)))
+    (should (= (window-point window) (point-min)))))
+
+(ert-deftest lena-infoview-test-first-target-folded ()
+  "The first target is that of the first goal that is not folded."
+  (lena-test-with-goals
+    (lena-test-goto "goal 1")
+    (outline-hide-subtree)
+    (should (equal (lena-infoview-test-line-at (car (lena-infoview--first-target)))
+                   "⊢ GName"))))
+
 ;;;; Updates:
 
 (defvar lena-infoview-test-calls nil

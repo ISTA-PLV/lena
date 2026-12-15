@@ -291,7 +291,7 @@ render into buffer %.1f ms"
     (should (lena-infoview-live-wait-for "hb : b = 1"))))
 
 (ert-deftest lena-infoview-live-window-point ()
-  "The infoview window keeps its point at the same goal line."
+  "An update puts the infoview's point on the target of the first goal."
   (with-current-buffer (lena-infoview-live-open)
     (let ((window (lena-infoview-visible-p)))
       (with-selected-window window
@@ -303,8 +303,8 @@ render into buffer %.1f ms"
       (should (lena-infoview-live-wait-for "⊢ n + 0 = 1"))
       (should (equal (with-selected-window window
                        (buffer-substring-no-properties
-                        (line-beginning-position) (point)))
-                     "h : ")))))
+                        (point) (line-end-position)))
+                     "⊢ n + 0 = 1")))))
 
 (ert-deftest lena-infoview-live-eldoc ()
   "While the infoview is visible, ElDoc requests no goals."
