@@ -1,0 +1,26 @@
+name: zulip
+
+# The webhook of Zulip's GitHub integration cannot leave out changes of
+# an issue's type, status and fields, so issues are announced from here.
+on:
+  issues:
+    types: [opened, closed, reopened]
+
+permissions: {}
+
+jobs:
+  issue:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: zulip/github-actions-zulip/send-message@f675f2b4eb2a95fae974215476dcb7ad8dfeff6b # v2.0.2
+        with:
+          api-key: ${{ secrets.ZULIP_API_KEY }}
+          email: ${{ secrets.ZULIP_EMAIL }}
+          organization-url: https://ista-plv.zulipchat.com
+          type: stream
+          to: 510984
+          topic: Lena GitHub events
+          content: >-
+            ${{ github.event.sender.login }} ${{ github.event.action }}
+            [issue #${{ github.event.issue.number }}
+            ${{ github.event.issue.title }}](${{ github.event.issue.html_url }}).
