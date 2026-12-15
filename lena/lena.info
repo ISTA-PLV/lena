@@ -42,6 +42,7 @@ Usage
 
 * In Lean Buffer::
 * In the Infoview::
+* Descriptions in Popups::
 * Signs in the Margin::
 * With Evil::
 
@@ -108,6 +109,7 @@ File: lena.info,  Node: Usage,  Next: Install,  Prev: Features,  Up: Top
 
 * In Lean Buffer::
 * In the Infoview::
+* Descriptions in Popups::
 * Signs in the Margin::
 * With Evil::
 
@@ -118,22 +120,27 @@ File: lena.info,  Node: In Lean Buffer,  Next: In the Infoview,  Up: Usage
 ==================
 
 Key           Command                     Effect
----------------------------------------------------------------------------------------------------
+--------------------------------------------------------------------------------------------------------
 ‘C-c C-e’     ‘eglot’                     Start Eglot, the LSP client
 ‘C-c C-r’     ‘lena-eglot-restart-file’   Reprocess the file, building out-of-date imports first
 ‘C-c C-i’     ‘lena-infoview’             Toggle the infoview (needs Lean 4.30 or later)
 ‘C-c C-c’     ‘project-compile’           Build the project; suggests ‘lake build’
-‘C-h .’       ‘eldoc-doc-buffer’          Show goals and expected type, when there's no infoview
+‘C-h .’       ‘lena-describe-at-point’    Describe the name or tactic at point, and its expected type
 ‘C-\’         ‘toggle-input-method’       Turn the ‘Lena’ input method off and on
 ‘C-u C-x =’   ‘describe-char’             Describe the character at point, and how to type it
 ‘M-g i’       ‘imenu’                     Jump to a definition in the buffer
+
+   ‘C-h .’ shows what Lean says about the name or tactic at point, and
+below it the expected type, whose subterms can be described in turn.
+Eglot's own ‘C-h .’, the ElDoc buffer, remains as ‘M-x
+eldoc-doc-buffer’; without the infoview, it also shows the goals.
 
    The ‘Lena’ input method is on in Lean buffers, shown as ‘∃∀’ in the
 mode line: For example, ‘\a’ gives ‘α’, ‘\to’ gives ‘→’, and ‘\\’ a
 backslash.
 
 
-File: lena.info,  Node: In the Infoview,  Next: Signs in the Margin,  Prev: In Lean Buffer,  Up: Usage
+File: lena.info,  Node: In the Infoview,  Next: Descriptions in Popups,  Prev: In Lean Buffer,  Up: Usage
 
 3.2 In the Infoview
 ===================
@@ -158,14 +165,48 @@ Key                         Command                    Effect
 ‘RET’, ‘mouse-1’, ‘C-h .’   ‘lena-infoview-describe’   Describe it in ‘*Lena Help*’: explicit form, type, docs
 ‘M-.’ / ‘M-,’               ‘xref-find-definitions’    Go to its definition / come back
 
-   With point on a subterm, ElDoc shows its explicit form and type (in a
-popup with eldoc-box (https://github.com/casouri/eldoc-box)).  With
-‘tooltip-mode’, hovering it with the mouse shows them in a tooltip.
+   With point on a subterm, ElDoc shows its explicit form and type in
+the echo area.  With ‘tooltip-mode’, hovering it with the mouse shows
+them in a tooltip.
 
 
-File: lena.info,  Node: Signs in the Margin,  Next: With Evil,  Prev: In the Infoview,  Up: Usage
+File: lena.info,  Node: Descriptions in Popups,  Next: Signs in the Margin,  Prev: In the Infoview,  Up: Usage
 
-3.3 Signs in the Margin
+3.3 Descriptions in Popups
+==========================
+
+Descriptions open in ‘*Lena Help*’.  To show them in a popup below what
+they describe instead, set:
+
+     (setq lena-infoview-help-display-action '(lena-infoview-display-in-popup))
+
+   The popup opens without taking point, from Lean buffers and the
+infoview alike:
+
+Key                                     Effect
+-----------------------------------------------------------
+‘C-M-v’ / ‘C-M-S-v’                     Scroll the popup
+‘C-h .’ or ‘RET’ again, or with ‘C-u’   Enter the popup
+‘C-g’, moving point, editing            Close the popup
+
+   Inside a popup:
+
+Key                           Effect
+--------------------------------------------------------------------
+‘RET’, ‘C-h .’ on a subterm   Describe it in another popup on top
+‘q’                           Close this popup and go back
+‘C-g’                         Close all popups
+
+   A click enters a popup too, and selecting another window closes all.
+Where keys do not insert text, as in the infoview, ‘q’ also closes a
+popup that was not entered.  In a terminal, popups get a border of
+characters, drawn as lines after ‘M-x
+standard-display-unicode-special-glyphs’.
+
+
+File: lena.info,  Node: Signs in the Margin,  Next: With Evil,  Prev: Descriptions in Popups,  Up: Usage
+
+3.4 Signs in the Margin
 =======================
 
 While Eglot manages the buffer, ‘lena-margin-mode’ shows signs in the
@@ -184,7 +225,7 @@ orange ‘│’    Lean is still processing these lines
 
 File: lena.info,  Node: With Evil,  Prev: Signs in the Margin,  Up: Usage
 
-3.4 With Evil
+3.5 With Evil
 =============
 
 With the ‘lena-evil’ package, ‘(with-eval-after-load 'evil
@@ -196,11 +237,14 @@ Key                 Effect
 ‘]h’ / ‘[h’         Next / previous heading
 ‘gr’                Refresh
 ‘K’                 Describe the subterm
+‘J’                 Enter its popup
 ‘<localleader> v’   View options
 ‘<localleader> y’   Copy the goal
 
-   In ‘*Lena Help*’, ‘C-o’ and ‘C-i’ go back and forth.  In Doom Emacs,
-‘K’, ‘gd’ and ‘C-o’ describe, go to a definition, and come back.
+   ‘K’ and ‘J’ also work in Lean buffers.  ‘q’ closes a popup, also one
+that was not entered, and ‘C-g’ closes all.  In ‘*Lena Help*’ in a
+window, ‘C-o’ and ‘C-i’ go back and forth.  In Doom Emacs, ‘K’, ‘gd’ and
+‘C-o’ describe, go to a definition, and come back.
 
 
 File: lena.info,  Node: Install,  Next: Contribute,  Prev: Usage,  Up: Top
@@ -327,6 +371,8 @@ leader ‘SPC m’, then run ‘doom sync’ and restart Emacs:
      ;; `lena-infoview-display-action'.  The help buffer is a popup.
      (set-popup-rule! "^\\*Lena Infoview\\*" :ignore t)
      (set-popup-rule! "^\\*Lena Help\\*" :slot 2 :vslot -8 :size 0.42 :select t)
+     ;; Or describe in a popup below the subterm instead:
+     ;; (setq lena-infoview-help-display-action '(lena-infoview-display-in-popup))
 
      ;; With Evil:
      (after! (evil lena-infoview-buffer)
@@ -336,7 +382,8 @@ leader ‘SPC m’, then run ‘doom sync’ and restart Emacs:
 previous goal, ‘]h’ and ‘[h’ to headings, ‘gr’ refreshes, and on a
 subterm ‘K’ or ‘RET’ describes it, ‘gd’ goes to its definition and ‘C-o’
 comes back.  The descriptions open in ‘*Lena Help*’, where ‘C-o’ and
-‘C-i’ go back and forth and ‘q’ closes.
+‘C-i’ go back and forth and ‘q’ closes.  In popups below the subterm,
+‘J’ enters one, ‘q’ closes it, and ‘ESC’ closes all.
 
 
 File: lena.info,  Node: Configuration,  Prev: Install for Doom Emacs,  Up: Install
@@ -474,24 +521,25 @@ please report problems there.
 
 Tag Table:
 Node: Top192
-Node: Table of Contents1438
-Node: Features1828
-Node: Usage2819
-Node: In Lean Buffer2999
-Node: In the Infoview4213
-Node: Signs in the Margin6026
-Node: With Evil6781
-Node: Install7514
-Node: Install from Source7799
-Node: Manual7993
-Node: Installation via package-vc8912
-Node: Install for Doom Emacs9814
-Node: Configuration12228
-Node: Flymake and Margin12787
-Node: Contribute13928
-Node: Reporting Problems14386
-Node: Credits15002
-Node: License and Maintenance16021
+Node: Table of Contents1465
+Node: Features1855
+Node: Usage2846
+Node: In Lean Buffer3053
+Node: In the Infoview4551
+Node: Descriptions in Popups6317
+Node: Signs in the Margin7669
+Node: With Evil8431
+Node: Install9346
+Node: Install from Source9631
+Node: Manual9825
+Node: Installation via package-vc10744
+Node: Install for Doom Emacs11646
+Node: Configuration14296
+Node: Flymake and Margin14855
+Node: Contribute15996
+Node: Reporting Problems16454
+Node: Credits17070
+Node: License and Maintenance18089
 
 End Tag Table
 

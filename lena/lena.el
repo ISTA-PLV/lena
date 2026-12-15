@@ -500,8 +500,13 @@ In the left margin indentation, indent the line; otw insert spaces."
   :type 'hook
   :group 'lena)
 
+(autoload 'lena-describe-at-point "lena-infoview-hover"
+  "Describe what is at point in a Lena buffer." t)
+(autoload 'lena-infoview--scroll-window "lena-infoview-hover")
+(autoload 'lena-infoview--escape-popup "lena-infoview-hover")
+
 (defvar-keymap lena-mode-map
-  "<remap> <display-local-help>" #'eldoc-doc-buffer
+  "<remap> <display-local-help>" #'lena-describe-at-point
   "C-c C-c" #'project-compile
   "C-c C-e" #'eglot
   "C-c C-i" #'lena-infoview
@@ -515,6 +520,11 @@ In the left margin indentation, indent the line; otw insert spaces."
   ;; Preparations:
   (lena-prepare-eglot)
   (lena-prepare-quail)
+  ;; Popups of descriptions, see `lena-describe-at-point', as
+  ;; `lena-infoview-popup-setup' does without loading them yet:
+  (setq-local other-window-scroll-default #'lena-infoview--scroll-window)
+  (when (boundp 'doom-escape-hook)
+    (add-hook 'doom-escape-hook #'lena-infoview--escape-popup nil t))
   ;; Navigation:
   (setq-local add-log-current-defun-function
               #'lena-navigation-defun-name)
