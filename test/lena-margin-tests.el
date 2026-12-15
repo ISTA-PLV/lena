@@ -409,6 +409,8 @@ The buffer has LINE-COUNT lines, 20 by default."
     (lena-margin-mode)
     (setq-local flymake-diagnostic-functions
                 (list #'lena-margin-test-flymake-backend))
+    ;; Newer Flymake runs its backends only in trusted buffers.
+    (setq-local trusted-content :all)
     (unwind-protect
         (progn
           (flymake-mode)
