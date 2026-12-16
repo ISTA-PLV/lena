@@ -90,14 +90,15 @@ File: lena.info,  Node: Features,  Next: Usage,  Prev: Table of Contents,  Up: T
      (https://lean-lang.org/documentation/semantic-tokens)
    • Press ‘C-c C-r’ to restart the file, rebuilding the dependencies
    • Unicode input method, e.g., type ‘\a’ for ‘α’
-     <https://github.com/user-attachments/assets/b9aca499-5ded-4bf2-9695-7b5a9ca4bcae#.gif>
+     <https://github.com/user-attachments/assets/77310679-7221-4412-ab2b-803c7e0e9435#.gif>
    • Margin Signs to mark errors, warnings and finished proofs
-     <https://github.com/user-attachments/assets/bd9e540f-59d4-4d63-a99b-f76083e904f1#.gif>
-   • Recursive documentation
-     <https://github.com/user-attachments/assets/ca5f48a9-e0ff-42b9-8183-4c8b86e4abea#.gif>
+     <https://github.com/user-attachments/assets/5bc9371a-44f8-4dcb-a028-27bd8d17f7f4#.gif>
+   • Recursive documentation, here with the optional popups (see
+     _Descriptions in Popups_)
+     <https://github.com/user-attachments/assets/76fdcba5-8353-4b8d-90d7-a50bbb453286#.gif>
    • Highlights of changed terms for each proof step in infoview
    • ‘[apply]’ suggestions in the infoview
-     <https://github.com/user-attachments/assets/9df0f10d-f3d2-44e9-9581-9d17436540a8#.gif>
+     <https://github.com/user-attachments/assets/2b51de32-7ae0-446b-8f65-808934d8b369#.gif>
 
 
 File: lena.info,  Node: Usage,  Next: Install,  Prev: Features,  Up: Top
@@ -458,8 +459,8 @@ File: lena.info,  Node: Reporting Problems,  Up: Contribute
 
 When something looks wrong, ‘M-x lena-snapshot’ records the state of
 Lena, Eglot and Lean under ‘lena-snapshot-directory’; call it before
-restarting anything.  Its most useful part is Eglot's events log, which
-Eglot limits to 2 MB and Doom Emacs turns off:
+restarting anything.  It records Eglot's events log (limited to 2 MB).
+If you are a Doom Emacs user, you may have to turn it back on:
 
      (with-eval-after-load 'eglot  ; in Doom: (after! eglot ...)
        (setq eglot-events-buffer-config '(:size 50000000 :format full)))
@@ -523,23 +524,23 @@ Tag Table:
 Node: Top192
 Node: Table of Contents1465
 Node: Features1855
-Node: Usage2846
-Node: In Lean Buffer3053
-Node: In the Infoview4551
-Node: Descriptions in Popups6317
-Node: Signs in the Margin7669
-Node: With Evil8431
-Node: Install9346
-Node: Install from Source9631
-Node: Manual9825
-Node: Installation via package-vc10744
-Node: Install for Doom Emacs11646
-Node: Configuration14296
-Node: Flymake and Margin14855
-Node: Contribute15996
-Node: Reporting Problems16454
-Node: Credits17070
-Node: License and Maintenance18089
+Node: Usage2913
+Node: In Lean Buffer3120
+Node: In the Infoview4618
+Node: Descriptions in Popups6384
+Node: Signs in the Margin7736
+Node: With Evil8498
+Node: Install9413
+Node: Install from Source9698
+Node: Manual9892
+Node: Installation via package-vc10811
+Node: Install for Doom Emacs11713
+Node: Configuration14363
+Node: Flymake and Margin14922
+Node: Contribute16063
+Node: Reporting Problems16521
+Node: Credits17152
+Node: License and Maintenance18171
 
 End Tag Table
 

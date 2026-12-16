@@ -111,18 +111,18 @@ Infoview that displays error messages@comma{} goals@comma{} and the expected typ
 Press @samp{C-c C-r} to restart the file@comma{} rebuilding the dependencies
 @item
 Unicode input method@comma{} e.g.@comma{} type @samp{\a} for @samp{α}
-@uref{https://github.com/user-attachments/assets/b9aca499-5ded-4bf2-9695-7b5a9ca4bcae#.gif}
+@uref{https://github.com/user-attachments/assets/77310679-7221-4412-ab2b-803c7e0e9435#.gif}
 @item
 Margin Signs to mark errors@comma{} warnings and finished proofs
-@uref{https://github.com/user-attachments/assets/bd9e540f-59d4-4d63-a99b-f76083e904f1#.gif}
+@uref{https://github.com/user-attachments/assets/5bc9371a-44f8-4dcb-a028-27bd8d17f7f4#.gif}
 @item
-Recursive documentation
-@uref{https://github.com/user-attachments/assets/ca5f48a9-e0ff-42b9-8183-4c8b86e4abea#.gif}
+Recursive documentation@comma{} here with the optional popups (see @emph{Descriptions in Popups})
+@uref{https://github.com/user-attachments/assets/76fdcba5-8353-4b8d-90d7-a50bbb453286#.gif}
 @item
 Highlights of changed terms for each proof step in infoview
 @item
 @samp{[apply]} suggestions in the infoview
-@uref{https://github.com/user-attachments/assets/9df0f10d-f3d2-44e9-9581-9d17436540a8#.gif}
+@uref{https://github.com/user-attachments/assets/2b51de32-7ae0-446b-8f65-808934d8b369#.gif}
 @end itemize
 
 @node Usage
@@ -514,9 +514,9 @@ please open a feature request as an issue on GitHub. For more details@comma{} se
 @section Reporting Problems
 
 When something looks wrong@comma{} @samp{M-x lena-snapshot} records the state of Lena@comma{} Eglot
-and Lean under @code{lena-snapshot-directory}; call it before restarting anything. Its
-most useful part is Eglot's events log@comma{} which Eglot limits to 2 MB and Doom
-Emacs turns off:
+and Lean under @code{lena-snapshot-directory}; call it before restarting anything.
+It records Eglot's events log (limited to 2 MB). If you are a Doom Emacs user@comma{}
+you may have to turn it back on:
 
 @lisp
 (with-eval-after-load 'eglot  ; in Doom: (after! eglot ...)
