@@ -116,7 +116,7 @@ Unicode input method@comma{} e.g.@comma{} type @samp{\a} for @samp{α}
 Margin Signs to mark errors@comma{} warnings and finished proofs
 @uref{https://github.com/user-attachments/assets/5bc9371a-44f8-4dcb-a028-27bd8d17f7f4#.gif}
 @item
-Recursive documentation@comma{} here with the optional popups (see @emph{Descriptions in Popups})
+Recursive documentation in popups (see @emph{Descriptions in Popups})
 @uref{https://github.com/user-attachments/assets/76fdcba5-8353-4b8d-90d7-a50bbb453286#.gif}
 @item
 Highlights of changed terms for each proof step in infoview
@@ -210,13 +210,13 @@ output.
 
 On a subterm of a goal:
 
-@multitable {aaaaaaaaaaaaaaaaaaaaaaaaa} {aaaaaaaaaaaaaaaaaaaaaaaa} {aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa}
+@multitable {aaaaaaaaaaaaaaaaaaaaaaaaa} {aaaaaaaaaaaaaaaaaaaaaaaa} {aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa}
 @headitem Key
 @tab Command
 @tab Effect
 @item @samp{RET}@comma{} @samp{mouse-1}@comma{} @samp{C-h .}
 @tab @code{lena-infoview-describe}
-@tab Describe it in @samp{*Lena Help*}: explicit form@comma{} type@comma{} docs
+@tab Describe it in a popup: explicit form@comma{} type@comma{} docs
 @item @samp{M-.} / @samp{M-@comma{}}
 @tab @code{xref-find-definitions}
 @tab Go to its definition / come back
@@ -228,14 +228,8 @@ With @code{tooltip-mode}@comma{} hovering it with the mouse shows them in a tool
 @node Descriptions in Popups
 @section Descriptions in Popups
 
-Descriptions open in @samp{*Lena Help*}. To show them in a popup below what they
-describe instead@comma{} set:
-
-@lisp
-(setq lena-infoview-help-display-action '(lena-infoview-display-in-popup))
-@end lisp
-
-The popup opens without taking point@comma{} from Lean buffers and the infoview alike:
+Descriptions open in a popup below what they describe. The popup opens without
+taking point@comma{} from Lean buffers and the infoview alike:
 
 @multitable {aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa} {aaaaaaaaaaaaaaaa}
 @headitem Key
@@ -265,6 +259,13 @@ A click enters a popup too@comma{} and selecting another window closes all. Wher
 do not insert text@comma{} as in the infoview@comma{} @samp{q} also closes a popup that was not
 entered. In a terminal@comma{} popups get a border of characters@comma{} drawn as lines after
 @samp{M-x standard-display-unicode-special-glyphs}.
+
+To show descriptions in @samp{*Lena Help*} in a window instead@comma{} like other help
+buffers@comma{} set:
+
+@lisp
+(setq lena-infoview-help-display-action nil)
+@end lisp
 
 @node Signs in the Margin
 @section Signs in the Margin
@@ -433,11 +434,12 @@ Set it up in @samp{~/.doom.d/config.el}@comma{} with its keys under the local le
       :desc "Copy goal"          "y" #'lena-infoview-copy-goal)
 
 ;; The infoview places itself@comma{} in a side window by default; see
-;; `lena-infoview-display-action'.  The help buffer is a popup.
+;; `lena-infoview-display-action'.
 (set-popup-rule! "^\\*Lena Infoview\\*" :ignore t)
-(set-popup-rule! "^\\*Lena Help\\*" :slot 2 :vslot -8 :size 0.42 :select t)
-;; Or describe in a popup below the subterm instead:
-;; (setq lena-infoview-help-display-action '(lena-infoview-display-in-popup))
+;; Descriptions open in popups below the subterm.  To describe in a
+;; Doom popup window instead:
+;; (setq lena-infoview-help-display-action nil)
+;; (set-popup-rule! "^\\*Lena Help\\*" :slot 2 :vslot -8 :size 0.42 :select t)
 
 ;; With Evil:
 (after! (evil lena-infoview-buffer)
@@ -447,8 +449,9 @@ Set it up in @samp{~/.doom.d/config.el}@comma{} with its keys under the local le
 In the infoview's normal state@comma{} @samp{]g} and @samp{[g} go to the next and previous goal@comma{}
 @samp{]h} and @samp{[h} to headings@comma{} @samp{gr} refreshes@comma{} and on a subterm @samp{K} or @samp{RET} describes it@comma{}
 @samp{gd} goes to its definition and @samp{C-o} comes back. The descriptions open in
-@samp{*Lena Help*}@comma{} where @samp{C-o} and @samp{C-i} go back and forth and @samp{q} closes. In popups
-below the subterm@comma{} @samp{J} enters one@comma{} @samp{q} closes it@comma{} and @samp{ESC} closes all.
+popups below the subterm@comma{} where @samp{J} enters one@comma{} @samp{q} closes it@comma{} and @samp{ESC} closes
+all. In @samp{*Lena Help*} in a window@comma{} @samp{C-o} and @samp{C-i} go back and forth and @samp{q}
+closes.
 
 @node Configuration
 @section Configuration

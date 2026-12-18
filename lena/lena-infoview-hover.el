@@ -23,14 +23,15 @@
 ;;   the same documentation, as Flymake's tooltips show diagnostics.
 ;;
 ;; - `lena-infoview-describe', on RET, a click, or `C-h .', shows the
-;;   same and more in a help buffer of its own, like `describe-function'
-;;   does in *Help*.  The subterms shown there can be described in turn,
-;;   and Help's history commands lead back.  In Doom Emacs, `K' does the
-;;   same.  Closing the help window returns to the infoview.
+;;   same and more in a help buffer of its own, in a popup below the
+;;   subterm: a child frame that opens without moving point.  The
+;;   subterms shown there can be described in turn, in a further popup
+;;   on top.  In Doom Emacs, `K' does the same.
 ;;
-;; - With `lena-infoview-help-display-action', descriptions open in
-;;   popups below the subterm instead, child frames that open without
-;;   moving point; a description in a popup opens a further popup on top.
+;; - With `lena-infoview-help-display-action' nil, the help buffer opens
+;;   in a window instead, like `describe-function' does in *Help*, and
+;;   Help's history commands lead back.  Closing the help window returns
+;;   to the infoview.
 ;;
 ;; - `lena-describe-at-point', on `C-h .' in Lena buffers, describes the
 ;;   name or tactic at point: Lean's hover and the expected type there.
@@ -216,22 +217,25 @@ and show the tooltip once Lean answers, if the mouse is still there."
 
 ;;;; Popup:
 
-(defcustom lena-infoview-help-display-action nil
+(defcustom lena-infoview-help-display-action
+  '(lena-infoview-display-in-popup)
   "Action with which descriptions of subterms are shown, or nil.
-If nil, the help buffer is shown as other help buffers are, as
-`display-buffer-alist' says.  The value
-`(lena-infoview-display-in-popup)' shows descriptions in popups below
-the subterm, without moving point.  Moving point, editing or
-\\[keyboard-quit] closes the popup; describing the subterm again,
+The default, `(lena-infoview-display-in-popup)', shows descriptions in
+popups below the subterm, without moving point.  Moving point, editing
+or \\[keyboard-quit] closes the popup; describing the subterm again,
 \\[lena-infoview-enter-peek], or a prefix argument enters it, and
 \\[scroll-other-window] scrolls it.  In a popup, `q' closes it, and
 \\[keyboard-quit] or selecting another window closes all, see
-`lena-infoview-quit-popups'.  Other values are actions as for
+`lena-infoview-quit-popups'.  Where a frame cannot have child frames,
+as in a daemon's initial frame, descriptions are shown by the next
+action, or as with nil.
+If nil, the help buffer is shown as other help buffers are, as
+`display-buffer-alist' says.  Other values are actions as for
 `display-buffer'; they take precedence over `display-buffer-alist', and
 so over Doom Emacs' popup rules."
-  :type '(choice (const :tag "Like other help buffers" nil)
-                 (const :tag "Popup next to the subterm"
+  :type '(choice (const :tag "Popup next to the subterm"
                         (lena-infoview-display-in-popup))
+                 (const :tag "Like other help buffers" nil)
                  (sexp :tag "Other action"))
   :group 'lena-infoview)
 
@@ -265,11 +269,18 @@ In `post-command-hook' once a description was asked for."
   (set-frame-parameter frame 'lena-infoview-peek nil)
   (redirect-frame-focus frame nil))
 
+(defun lena-infoview--child-frames-p (&optional frame)
+  "Return non-nil if FRAME, or the selected frame, can have child frames.
+Not so on the initial terminal, as in batch mode or a daemon."
+  (and (not (frame-initial-p frame))
+       (or (display-graphic-p frame) (featurep 'tty-child-frames))))
+
 (defun lena-infoview--popups-p ()
   "Return non-nil if descriptions are shown in popups.
 See `lena-infoview-help-display-action'."
-  (memq #'lena-infoview-display-in-popup
-        (ensure-list (car lena-infoview-help-display-action))))
+  (and (memq #'lena-infoview-display-in-popup
+             (ensure-list (car lena-infoview-help-display-action)))
+       (lena-infoview--child-frames-p)))
 
 (defun lena-infoview--popup-p (&optional frame)
   "Return non-nil if FRAME, or the selected frame, is a popup of Lena."
@@ -505,79 +516,81 @@ popup is open."
 If a popup shows BUFFER already, as when a description leads to another,
 show it there.  This is an action function for `display-buffer', see
 there for ALIST; `lena-infoview-help-display-action' makes descriptions
-use it."
-  (if-let* ((old (get-buffer-window buffer t))
-            ((lena-infoview--popup-p (window-frame old))))
-      (let ((frame (window-frame old)))
-        ;; It now belongs to the subterm just described.
-        (set-frame-parameter frame 'lena-infoview-origin (selected-window))
-        (set-frame-parameter frame 'lena-infoview-peek lena-infoview--peek)
-        (lena-infoview--fit-popup old)
-        old)
-    (let* ((origin (selected-window))
-           (from (window-frame origin))
-           (edges (window-inside-pixel-edges origin))
-           (xy (posn-x-y (posn-at-point (window-point origin) origin)))
-           ;; A popup asked for from another is a child of the same
-           ;; frame, not of the popup, which would confine it.
-           (offset (if (lena-infoview--popup-p from)
-                       (frame-position from)
-                     '(0 . 0)))
-           ;; Not for this frame: hooks that set up frames for the
-           ;; user, such as perspectives and workspaces.
-           (after-make-frame-functions nil)
-           (window
-            (display-buffer-in-child-frame
-             buffer
-             `((child-frame-parameters
-                (parent-frame . ,(frame-root-frame from))
-                (left . ,(+ (car offset) (nth 0 edges) (car xy)))
-                (top . ,(+ (cdr offset) (nth 1 edges) (cdr xy)
-                           (default-line-height)))
-                (lena-infoview-popup . t)
-                (lena-infoview-origin . ,origin)
-                (lena-infoview-popup-parent
-                 . ,(and (lena-infoview--popup-p from) from))
-                (lena-infoview-peek . ,lena-infoview--peek)
-                ;; Peeking leaves the focus where it is, also on macOS.
-                (no-focus-on-map . ,(and lena-infoview--peek t))
-                ;; Prompts from the popup use the minibuffer of the
-                ;; frame it belongs to.
-                (minibuffer . ,(minibuffer-window))
-                ;; The font of that frame, which may differ from the
-                ;; default of new frames, as when it is set by monitor.
-                (font . ,(frame-parameter (frame-root-frame from) 'font))
-                ;; About as much space around the text as in tooltips.
-                (left-fringe . 4) (right-fringe . 4)
-                ;; A title bar in a GUI, but a border on a terminal.
-                (undecorated . ,(display-graphic-p))
-                (child-frame-border-width . 1)
-                (unsplittable . t) (no-other-frame . t)
-                (desktop-dont-save . t) (vertical-scroll-bars . nil)
-                (menu-bar-lines . 0) (tool-bar-lines . 0)
-                (tab-bar-lines . 0))
-               (window-parameters (mode-line-format . none))
-               (dedicated . t)
-               ,@alist))))
-      (when window
-        (let ((frame (window-frame window)))
-          (set-face-background 'child-frame-border
-                               (face-foreground 'shadow nil t) frame)
-          (set-frame-parameter frame 'auto-hide-function
-                               (lambda ()
-                                 (lena-infoview--close-popup frame)))
-          (lena-infoview--fit-popup window)
-          (if lena-infoview--peek
-              ;; Creating a frame selects it.
-              (progn (select-frame (window-frame origin) 'norecord)
-                     (select-window origin 'norecord)
-                     (set-transient-map lena-infoview-peek-map
-                                        #'lena-infoview--peek-window))
-            (raise-frame frame))
-          (add-hook 'window-selection-change-functions
-                    #'lena-infoview--prune-popups)
-          (add-hook 'post-command-hook #'lena-infoview--prune-popups)))
-      window)))
+use it.  Where the selected frame cannot have child frames, return nil,
+so that `display-buffer' goes on to its other actions."
+  (when (lena-infoview--child-frames-p)
+    (if-let* ((old (get-buffer-window buffer t))
+              ((lena-infoview--popup-p (window-frame old))))
+        (let ((frame (window-frame old)))
+          ;; It now belongs to the subterm just described.
+          (set-frame-parameter frame 'lena-infoview-origin (selected-window))
+          (set-frame-parameter frame 'lena-infoview-peek lena-infoview--peek)
+          (lena-infoview--fit-popup old)
+          old)
+      (let* ((origin (selected-window))
+             (from (window-frame origin))
+             (edges (window-inside-pixel-edges origin))
+             (xy (posn-x-y (posn-at-point (window-point origin) origin)))
+             ;; A popup asked for from another is a child of the same
+             ;; frame, not of the popup, which would confine it.
+             (offset (if (lena-infoview--popup-p from)
+                         (frame-position from)
+                       '(0 . 0)))
+             ;; Not for this frame: hooks that set up frames for the
+             ;; user, such as perspectives and workspaces.
+             (after-make-frame-functions nil)
+             (window
+              (display-buffer-in-child-frame
+               buffer
+               `((child-frame-parameters
+                  (parent-frame . ,(frame-root-frame from))
+                  (left . ,(+ (car offset) (nth 0 edges) (car xy)))
+                  (top . ,(+ (cdr offset) (nth 1 edges) (cdr xy)
+                             (default-line-height)))
+                  (lena-infoview-popup . t)
+                  (lena-infoview-origin . ,origin)
+                  (lena-infoview-popup-parent
+                   . ,(and (lena-infoview--popup-p from) from))
+                  (lena-infoview-peek . ,lena-infoview--peek)
+                  ;; Peeking leaves the focus where it is, also on macOS.
+                  (no-focus-on-map . ,(and lena-infoview--peek t))
+                  ;; Prompts from the popup use the minibuffer of the
+                  ;; frame it belongs to.
+                  (minibuffer . ,(minibuffer-window))
+                  ;; The font of that frame, which may differ from the
+                  ;; default of new frames, as when it is set by monitor.
+                  (font . ,(frame-parameter (frame-root-frame from) 'font))
+                  ;; About as much space around the text as in tooltips.
+                  (left-fringe . 4) (right-fringe . 4)
+                  ;; A title bar in a GUI, but a border on a terminal.
+                  (undecorated . ,(display-graphic-p))
+                  (child-frame-border-width . 1)
+                  (unsplittable . t) (no-other-frame . t)
+                  (desktop-dont-save . t) (vertical-scroll-bars . nil)
+                  (menu-bar-lines . 0) (tool-bar-lines . 0)
+                  (tab-bar-lines . 0))
+                 (window-parameters (mode-line-format . none))
+                 (dedicated . t)
+                 ,@alist))))
+        (when window
+          (let ((frame (window-frame window)))
+            (set-face-background 'child-frame-border
+                                 (face-foreground 'shadow nil t) frame)
+            (set-frame-parameter frame 'auto-hide-function
+                                 (lambda ()
+                                   (lena-infoview--close-popup frame)))
+            (lena-infoview--fit-popup window)
+            (if lena-infoview--peek
+                ;; Creating a frame selects it.
+                (progn (select-frame (window-frame origin) 'norecord)
+                       (select-window origin 'norecord)
+                       (set-transient-map lena-infoview-peek-map
+                                          #'lena-infoview--peek-window))
+              (raise-frame frame))
+            (add-hook 'window-selection-change-functions
+                      #'lena-infoview--prune-popups)
+            (add-hook 'post-command-hook #'lena-infoview--prune-popups)))
+        window))))
 
 ;;;; Descriptions:
 

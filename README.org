@@ -42,7 +42,7 @@ assistants and reviewed, tested and revised by Lena's maintainers.
   [[https://github.com/user-attachments/assets/77310679-7221-4412-ab2b-803c7e0e9435#.gif]]
 - Margin Signs to mark errors, warnings and finished proofs
   [[https://github.com/user-attachments/assets/5bc9371a-44f8-4dcb-a028-27bd8d17f7f4#.gif]]
-- Recursive documentation, here with the optional popups (see /Descriptions in Popups/)
+- Recursive documentation in popups (see /Descriptions in Popups/)
   [[https://github.com/user-attachments/assets/76fdcba5-8353-4b8d-90d7-a50bbb453286#.gif]]
 - Highlights of changed terms for each proof step in infoview
 - =[apply]= suggestions in the infoview
@@ -91,26 +91,18 @@ output.
 
 On a subterm of a goal:
 
-| Key                       | Command                  | Effect                                                  |
-|---------------------------+--------------------------+---------------------------------------------------------|
-| =RET=, =mouse-1=, =C-h .= | ~lena-infoview-describe~ | Describe it in =*Lena Help*=: explicit form, type, docs |
-| =M-.= / =M-,=             | ~xref-find-definitions~  | Go to its definition / come back                        |
+| Key                       | Command                  | Effect                                            |
+|---------------------------+--------------------------+---------------------------------------------------|
+| =RET=, =mouse-1=, =C-h .= | ~lena-infoview-describe~ | Describe it in a popup: explicit form, type, docs |
+| =M-.= / =M-,=             | ~xref-find-definitions~  | Go to its definition / come back                  |
 
 With point on a subterm, ElDoc shows its explicit form and type in the echo area.
 With ~tooltip-mode~, hovering it with the mouse shows them in a tooltip.
 
 ** Descriptions in Popups
 
-# DRAFT (popups): decide whether popups become the default before merging into
-# main; this text has them behind the flag.
-Descriptions open in =*Lena Help*=. To show them in a popup below what they
-describe instead, set:
-
-#+begin_src emacs-lisp
-(setq lena-infoview-help-display-action '(lena-infoview-display-in-popup))
-#+end_src
-
-The popup opens without taking point, from Lean buffers and the infoview alike:
+Descriptions open in a popup below what they describe. The popup opens without
+taking point, from Lean buffers and the infoview alike:
 
 | Key                                   | Effect           |
 |---------------------------------------+------------------|
@@ -130,6 +122,13 @@ A click enters a popup too, and selecting another window closes all. Where keys
 do not insert text, as in the infoview, =q= also closes a popup that was not
 entered. In a terminal, popups get a border of characters, drawn as lines after
 =M-x standard-display-unicode-special-glyphs=.
+
+To show descriptions in =*Lena Help*= in a window instead, like other help
+buffers, set:
+
+#+begin_src emacs-lisp
+(setq lena-infoview-help-display-action nil)
+#+end_src
 
 ** Signs in the Margin
 
@@ -245,8 +244,6 @@ Doom's own =:lang lean= module uses upstream Nael, so disable it: in
 Set it up in =~/.doom.d/config.el=, with its keys under the local leader
 =SPC m=, then run =doom sync= and restart Emacs:
 
-# DRAFT (popups): decide whether popups become the default before merging into
-# main; the popup lines of this snippet have them behind the flag.
 #+begin_src emacs-lisp
 ;; Lean's Unicode input, such as \to for →, is on in Lean buffers; C-\
 ;; toggles it.  Start the Lean server:
@@ -268,24 +265,24 @@ Set it up in =~/.doom.d/config.el=, with its keys under the local leader
       :desc "Copy goal"          "y" #'lena-infoview-copy-goal)
 
 ;; The infoview places itself, in a side window by default; see
-;; `lena-infoview-display-action'.  The help buffer is a popup.
+;; `lena-infoview-display-action'.
 (set-popup-rule! "^\\*Lena Infoview\\*" :ignore t)
-(set-popup-rule! "^\\*Lena Help\\*" :slot 2 :vslot -8 :size 0.42 :select t)
-;; Or describe in a popup below the subterm instead:
-;; (setq lena-infoview-help-display-action '(lena-infoview-display-in-popup))
+;; Descriptions open in popups below the subterm.  To describe in a
+;; Doom popup window instead:
+;; (setq lena-infoview-help-display-action nil)
+;; (set-popup-rule! "^\\*Lena Help\\*" :slot 2 :vslot -8 :size 0.42 :select t)
 
 ;; With Evil:
 (after! (evil lena-infoview-buffer)
   (lena-evil-setup))
 #+end_src
 
-# DRAFT (popups): decide whether popups become the default before merging into
-# main; the last two sentences of this paragraph have them behind the flag.
 In the infoview's normal state, =]g= and =[g= go to the next and previous goal,
 =]h= and =[h= to headings, =gr= refreshes, and on a subterm =K= or =RET= describes it,
 =gd= goes to its definition and =C-o= comes back. The descriptions open in
-=*Lena Help*=, where =C-o= and =C-i= go back and forth and =q= closes. In popups
-below the subterm, =J= enters one, =q= closes it, and =ESC= closes all.
+popups below the subterm, where =J= enters one, =q= closes it, and =ESC= closes
+all. In =*Lena Help*= in a window, =C-o= and =C-i= go back and forth and =q=
+closes.
 
 ** Configuration
 
