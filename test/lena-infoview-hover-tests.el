@@ -45,9 +45,11 @@ Each is a plist of the method, the reference asked about, and the keys.")
 Each is a function that delivers it.")
 
 (defmacro lena-infoview-hover-test-with-server (&rest body)
-  "Run BODY with RPC calls answered at once by a stub server."
+  "Run BODY with RPC calls answered at once by a stub server.
+Descriptions are shown in a window, as where there are no child frames."
   (declare (indent 0) (debug t))
-  `(let ((lena-infoview-hover-test-calls nil)
+  `(let ((lena-infoview-help-display-action nil)
+         (lena-infoview-hover-test-calls nil)
          (lena-infoview-hover-test-error nil)
          (lena-infoview-hover-test-deferred nil)
          (lena-infoview--pages nil))
@@ -296,8 +298,9 @@ From the goals at Source.lean:2:2.
     (lena-infoview-hover-test-with-goal
       (let ((lena-infoview-help-display-action
              '(lena-infoview-display-in-popup)))
-        ;; Child frames need a window system; a window does here.
-        (cl-letf (((symbol-function 'lena-infoview-display-in-popup)
+        ;; Batch mode has no child frames; a window does here.
+        (cl-letf (((symbol-function 'lena-infoview--child-frames-p) #'always)
+                  ((symbol-function 'lena-infoview-display-in-popup)
                    #'display-buffer-pop-up-window))
           (lena-test-goto "n = 0")
           (lena-infoview-describe)
@@ -311,6 +314,20 @@ From the goals at Source.lean:2:2.
             (should (lena-rpc-owner-released
                      (lena-infoview--page-owner first)))
             (should (= (length lena-infoview--pages) 1))))))))
+
+(ert-deftest lena-infoview-hover-test-describe-popup-fallback ()
+  "Without child frames, a popup gives way to the help buffer in a window."
+  (lena-infoview-hover-test-with-server
+    (lena-infoview-hover-test-with-goal
+      (let ((lena-infoview-help-display-action
+             '(lena-infoview-display-in-popup)))
+        (cl-letf (((symbol-function 'lena-infoview--child-frames-p) #'ignore))
+          (lena-test-goto "n = 0")
+          (lena-infoview-describe)
+          (should (get-buffer-window lena-infoview-help-buffer-name))
+          ;; Described as in a window, with where it was asked.
+          (should (string-suffix-p "From the goals at Source.lean:2:2.\n"
+                                   (lena-infoview-hover-test-help))))))))
 
 (ert-deftest lena-infoview-hover-test-describe-from-popup ()
   "A description asked for in a popup goes to a popup on top of it."
