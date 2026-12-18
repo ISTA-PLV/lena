@@ -60,6 +60,7 @@ Install from Source
 Configuration
 
 * Flymake and Margin::
+* Infoview::
 
 Contribute
 
@@ -175,8 +176,8 @@ File: lena.info,  Node: Descriptions in Popups,  Next: Signs in the Margin,  Pre
 3.3 Descriptions in Popups
 ==========================
 
-Descriptions open in a popup below what they describe.  The popup opens
-without taking point, from Lean buffers and the infoview alike:
+Descriptions open in a popup below what they describe.  Popups can be
+opened in the Lean buffer and the infoview.
 
 Key                                     Effect
 -----------------------------------------------------------
@@ -407,9 +408,10 @@ customize ‘lena-mode-hook’ as follows:
 * Menu:
 
 * Flymake and Margin::
+* Infoview::
 
 
-File: lena.info,  Node: Flymake and Margin,  Up: Configuration
+File: lena.info,  Node: Flymake and Margin,  Next: Infoview,  Up: Configuration
 
 4.3.1 Flymake and Margin
 ------------------------
@@ -434,6 +436,20 @@ Code.  To keep the full text in Flymake instead, set
    To start Lean buffers with the input method off, set
 ‘lena-activate-quail’ to ‘nil’; ‘C-\’ still turns it on.  To keep your
 global default input method instead, set ‘lena-prepare-quail’ to ‘nil’.
+
+
+File: lena.info,  Node: Infoview,  Prev: Flymake and Margin,  Up: Configuration
+
+4.3.2 Infoview
+--------------
+
+The infoview updates as soon as point moves or the text changes.  While
+point keeps moving (e.g., holding down a key or pressing ‘C-n’), it
+waits until point has rested for ‘lena-infoview-delay’ seconds (default
+0.05).  We recommend double-checking that ‘lena-infoview-delay’ is
+greater than your key-repeat interval.
+
+     (setq lena-infoview-delay 0.2)
 
 
 File: lena.info,  Node: Contribute,  Next: Credits,  Prev: Install,  Up: Top
@@ -522,25 +538,26 @@ please report problems there.
 
 Tag Table:
 Node: Top192
-Node: Table of Contents1465
-Node: Features1855
-Node: Usage2887
-Node: In Lean Buffer3094
-Node: In the Infoview4592
-Node: Descriptions in Popups6342
-Node: Signs in the Margin7709
-Node: With Evil8471
-Node: Install9386
-Node: Install from Source9671
-Node: Manual9865
-Node: Installation via package-vc10784
-Node: Install for Doom Emacs11686
-Node: Configuration14342
-Node: Flymake and Margin14901
-Node: Contribute16042
-Node: Reporting Problems16500
-Node: Credits17131
-Node: License and Maintenance18150
+Node: Table of Contents1478
+Node: Features1868
+Node: Usage2900
+Node: In Lean Buffer3107
+Node: In the Infoview4605
+Node: Descriptions in Popups6355
+Node: Signs in the Margin7700
+Node: With Evil8462
+Node: Install9377
+Node: Install from Source9662
+Node: Manual9856
+Node: Installation via package-vc10775
+Node: Install for Doom Emacs11677
+Node: Configuration14333
+Node: Flymake and Margin14905
+Node: Infoview16063
+Node: Contribute16545
+Node: Reporting Problems17003
+Node: Credits17634
+Node: License and Maintenance18653
 
 End Tag Table
 

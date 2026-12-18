@@ -23,7 +23,8 @@
 ;; The infoview is updated when point moves or the text changes, when
 ;; the server reports progress at point, and when diagnostics change.
 ;; Updates are throttled: the first one is immediate, then at most one
-;; per `lena-infoview-delay'.  While the server is still processing the
+;; per `lena-infoview-delay'.  While point keeps moving, the infoview
+;; waits until it rests.  While the server is still processing the
 ;; line of point, no goals are requested; the infoview then shows its
 ;; previous content, dimmed.  If there are messages about the whole file,
 ;; such as the output of Lake while it builds the imports, it shows them
@@ -49,7 +50,9 @@
 
 (defcustom lena-infoview-delay 0.05
   "Minimum number of seconds between two updates of the infoview.
-The first update after a pause happens at once."
+The first update after a pause happens at once.  While point moves
+or the text changes more often than this, the infoview waits until
+that stops."
   :type 'number
   :group 'lena-infoview)
 
@@ -261,24 +264,40 @@ would no longer be about the target."
                  (lena-infoview--set-status status))))))))
 
 (defun lena-infoview--cooldown-end ()
-  "End the throttling period and run a deferred update, if any."
+  "End the throttling period and run a deferred update, if any.
+If input is waiting, an update now would hold it up further: wait
+another period."
   (setq lena-infoview--timer nil)
   (when lena-infoview--again
-    (setq lena-infoview--again nil)
-    (lena-infoview--schedule)))
+    ;; Emacs runs the timers that are due before it reads input, so
+    ;; without a delay this one would keep it from ever doing so.
+    (if (and (input-pending-p) (> lena-infoview-delay 0))
+        (setq lena-infoview--timer
+              (run-with-timer lena-infoview-delay nil
+                              #'lena-infoview--cooldown-end))
+      (setq lena-infoview--again nil)
+      (lena-infoview--schedule))))
 
 (defun lena-infoview--schedule (&optional buffer pos)
   "Update the infoview for POS in BUFFER, throttled.
 BUFFER and POS default to the last target.  The first update after a
-pause runs at once, later ones at most every `lena-infoview-delay'."
+pause runs at once, later ones at most every `lena-infoview-delay'.
+A new target restarts that period, so that the infoview does not
+follow point while it keeps moving."
   (when buffer
     (setq lena-infoview--target (cons buffer pos)))
-  (if lena-infoview--timer
-      (setq lena-infoview--again t)
-    (setq lena-infoview--timer
-          (run-with-timer lena-infoview-delay nil
-                          #'lena-infoview--cooldown-end))
-    (lena-infoview--update)))
+  (cond ((null lena-infoview--timer)
+         (setq lena-infoview--timer
+               (run-with-timer lena-infoview-delay nil
+                               #'lena-infoview--cooldown-end))
+         (lena-infoview--update))
+        (t
+         (setq lena-infoview--again t)
+         (when buffer
+           (cancel-timer lena-infoview--timer)
+           (setq lena-infoview--timer
+                 (run-with-timer lena-infoview-delay nil
+                                 #'lena-infoview--cooldown-end))))))
 
 ;;;; Triggers:
 
