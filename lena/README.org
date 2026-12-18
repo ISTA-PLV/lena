@@ -322,6 +322,17 @@ To start Lean buffers with the input method off, set ~lena-activate-quail~ to
 =nil=; =C-\= still turns it on. To keep your global default input method
 instead, set ~lena-prepare-quail~ to =nil=.
 
+*** Infoview
+
+The infoview updates as soon as point moves or the text changes. While point
+keeps moving (e.g., holding down a key or pressing =C-n=), it waits until point has rested
+for ~lena-infoview-delay~ seconds (default 0.05). We recommend double-checking
+that ~lena-infoview-delay~ is greater than your key-repeat interval.
+
+#+begin_src emacs-lisp
+(setq lena-infoview-delay 0.2)
+#+end_src
+
 * Contribute
 :PROPERTIES:
 :CUSTOM_ID: contribute
