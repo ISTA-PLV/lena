@@ -93,8 +93,7 @@ File: lena.info,  Node: Features,  Next: Usage,  Prev: Table of Contents,  Up: T
      <https://github.com/user-attachments/assets/77310679-7221-4412-ab2b-803c7e0e9435#.gif>
    • Margin Signs to mark errors, warnings and finished proofs
      <https://github.com/user-attachments/assets/5bc9371a-44f8-4dcb-a028-27bd8d17f7f4#.gif>
-   • Recursive documentation, here with the optional popups (see
-     _Descriptions in Popups_)
+   • Recursive documentation in popups (see _Descriptions in Popups_)
      <https://github.com/user-attachments/assets/76fdcba5-8353-4b8d-90d7-a50bbb453286#.gif>
    • Highlights of changed terms for each proof step in infoview
    • ‘[apply]’ suggestions in the infoview
@@ -162,8 +161,8 @@ Key                       Command                        Effect
    On a subterm of a goal:
 
 Key                         Command                    Effect
------------------------------------------------------------------------------------------------------------------
-‘RET’, ‘mouse-1’, ‘C-h .’   ‘lena-infoview-describe’   Describe it in ‘*Lena Help*’: explicit form, type, docs
+-----------------------------------------------------------------------------------------------------------
+‘RET’, ‘mouse-1’, ‘C-h .’   ‘lena-infoview-describe’   Describe it in a popup: explicit form, type, docs
 ‘M-.’ / ‘M-,’               ‘xref-find-definitions’    Go to its definition / come back
 
    With point on a subterm, ElDoc shows its explicit form and type in
@@ -176,13 +175,8 @@ File: lena.info,  Node: Descriptions in Popups,  Next: Signs in the Margin,  Pre
 3.3 Descriptions in Popups
 ==========================
 
-Descriptions open in ‘*Lena Help*’.  To show them in a popup below what
-they describe instead, set:
-
-     (setq lena-infoview-help-display-action '(lena-infoview-display-in-popup))
-
-   The popup opens without taking point, from Lean buffers and the
-infoview alike:
+Descriptions open in a popup below what they describe.  The popup opens
+without taking point, from Lean buffers and the infoview alike:
 
 Key                                     Effect
 -----------------------------------------------------------
@@ -203,6 +197,11 @@ Where keys do not insert text, as in the infoview, ‘q’ also closes a
 popup that was not entered.  In a terminal, popups get a border of
 characters, drawn as lines after ‘M-x
 standard-display-unicode-special-glyphs’.
+
+   To show descriptions in ‘*Lena Help*’ in a window instead, like other
+help buffers, set:
+
+     (setq lena-infoview-help-display-action nil)
 
 
 File: lena.info,  Node: Signs in the Margin,  Next: With Evil,  Prev: Descriptions in Popups,  Up: Usage
@@ -369,11 +368,12 @@ leader ‘SPC m’, then run ‘doom sync’ and restart Emacs:
            :desc "Copy goal"          "y" #'lena-infoview-copy-goal)
 
      ;; The infoview places itself, in a side window by default; see
-     ;; `lena-infoview-display-action'.  The help buffer is a popup.
+     ;; `lena-infoview-display-action'.
      (set-popup-rule! "^\\*Lena Infoview\\*" :ignore t)
-     (set-popup-rule! "^\\*Lena Help\\*" :slot 2 :vslot -8 :size 0.42 :select t)
-     ;; Or describe in a popup below the subterm instead:
-     ;; (setq lena-infoview-help-display-action '(lena-infoview-display-in-popup))
+     ;; Descriptions open in popups below the subterm.  To describe in a
+     ;; Doom popup window instead:
+     ;; (setq lena-infoview-help-display-action nil)
+     ;; (set-popup-rule! "^\\*Lena Help\\*" :slot 2 :vslot -8 :size 0.42 :select t)
 
      ;; With Evil:
      (after! (evil lena-infoview-buffer)
@@ -382,9 +382,9 @@ leader ‘SPC m’, then run ‘doom sync’ and restart Emacs:
    In the infoview's normal state, ‘]g’ and ‘[g’ go to the next and
 previous goal, ‘]h’ and ‘[h’ to headings, ‘gr’ refreshes, and on a
 subterm ‘K’ or ‘RET’ describes it, ‘gd’ goes to its definition and ‘C-o’
-comes back.  The descriptions open in ‘*Lena Help*’, where ‘C-o’ and
-‘C-i’ go back and forth and ‘q’ closes.  In popups below the subterm,
-‘J’ enters one, ‘q’ closes it, and ‘ESC’ closes all.
+comes back.  The descriptions open in popups below the subterm, where
+‘J’ enters one, ‘q’ closes it, and ‘ESC’ closes all.  In ‘*Lena Help*’
+in a window, ‘C-o’ and ‘C-i’ go back and forth and ‘q’ closes.
 
 
 File: lena.info,  Node: Configuration,  Prev: Install for Doom Emacs,  Up: Install
@@ -524,23 +524,23 @@ Tag Table:
 Node: Top192
 Node: Table of Contents1465
 Node: Features1855
-Node: Usage2913
-Node: In Lean Buffer3120
-Node: In the Infoview4618
-Node: Descriptions in Popups6384
-Node: Signs in the Margin7736
-Node: With Evil8498
-Node: Install9413
-Node: Install from Source9698
-Node: Manual9892
-Node: Installation via package-vc10811
-Node: Install for Doom Emacs11713
-Node: Configuration14363
-Node: Flymake and Margin14922
-Node: Contribute16063
-Node: Reporting Problems16521
-Node: Credits17152
-Node: License and Maintenance18171
+Node: Usage2887
+Node: In Lean Buffer3094
+Node: In the Infoview4592
+Node: Descriptions in Popups6342
+Node: Signs in the Margin7709
+Node: With Evil8471
+Node: Install9386
+Node: Install from Source9671
+Node: Manual9865
+Node: Installation via package-vc10784
+Node: Install for Doom Emacs11686
+Node: Configuration14342
+Node: Flymake and Margin14901
+Node: Contribute16042
+Node: Reporting Problems16500
+Node: Credits17131
+Node: License and Maintenance18150
 
 End Tag Table
 
